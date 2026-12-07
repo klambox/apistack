@@ -274,7 +274,7 @@ function collectionMore(c, idx, move) {
   b.addEventListener("click", (e) => { e.stopPropagation(); openMenu(b, [
     { label: "New endpoint", run: () => newEndpoint(c.name) },
     { label: "New folder", run: () => newFolder(c.name) },
-    { label: "Details…", run: () => editCollection(c.name) },
+    { label: "Details", run: () => editCollection(c.name) },
     ...(idx > 0 || idx < S.cols.length - 1 ? ["-"] : []),
     ...(idx > 0 ? [{ label: "Move up", run: () => move(c.name, -1) }] : []),
     ...(idx < S.cols.length - 1 ? [{ label: "Move down", run: () => move(c.name, 1) }] : [])]); });
@@ -287,7 +287,7 @@ function folderMore(c, p) {
   b.addEventListener("click", (e) => { e.stopPropagation(); openMenu(b, [
     { label: "New endpoint here", run: () => newEndpoint(c.name, p) },
     { label: "New subfolder here", run: () => newFolder(c.name, p) }, "-",
-    { label: "Delete folder…", danger: true, run: () => confirmDeleteFolder(c, p) }]); });
+    { label: "Delete folder", danger: true, run: () => confirmDeleteFolder(c, p) }]); });
   return b;
 }
 
