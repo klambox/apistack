@@ -5,6 +5,7 @@ import { buildSidebar } from "./sidebar.js";
 import { buildMain } from "./docs.js";
 import { reload, S } from "./state.js";
 import { openSettings } from "./settings.js";
+import { openHelp } from "./help.js";
 import { onLock, refreshLock } from "./lock.js";
 import { openModal, confirmRemove } from "./modal.js";
 import { heldCount, clearRuns, onRunsChange } from "./history.js";
@@ -31,6 +32,7 @@ const lockBtn = iconButton("lock", "Token vault is locked. Click to unlock", () 
 onLock((locked) => lockBtn.classList.toggle("hidden", !locked));
 const themeBtn = iconButton("sun", "Switch theme", () => { const t = theme() === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = t; store.set("theme", t); drawTheme(); });
 const settingsBtn = iconButton("settings", "Settings", () => openSettings(), { "aria-haspopup": "dialog" });
+const helpBtn = iconButton("help", "Help", () => openHelp(), { "aria-haspopup": "dialog" });
 const menuBtn = iconButton("menu", "Collections", () => side.classList.toggle("open"), { class: "icon only-narrow" });
 function drawTheme() { themeBtn.replaceChildren(icon(theme() === "dark" ? "sun" : "moon")); themeBtn.title = themeBtn.ariaLabel = theme() === "dark" ? "Switch to light theme" : "Switch to dark theme"; }
 function setBadge(btn, n, warn, what) { btn.querySelector(".badge")?.remove(); if (n > 0) btn.append(el("span", { class: "badge" + (warn ? " warn" : ""), "data-tip": `${n} ${what}`, role: "img", "aria-label": `${n} ${what}` }, String(n))); }
@@ -55,7 +57,7 @@ app.append(
     // As wide as the left panel, so the tabs start where the page in the middle does.
     el("div", { class: "top-side" }, el("h1", { class: "brand", "aria-label": "apistack" }, logo(22), wordmark()), version),
     buildTabs(),
-    el("span", { class: "grow" }), lockBtn, approvalsBtn, clearRunsBtn, inboxBtn, themeBtn, settingsBtn),
+    el("span", { class: "grow" }), lockBtn, approvalsBtn, clearRunsBtn, inboxBtn, themeBtn, helpBtn, settingsBtn),
   el("div", { class: "body" }, side, main));
 const bodyEl = app.querySelector(".body");
 drawTheme();

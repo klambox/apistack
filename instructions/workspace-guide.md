@@ -6,7 +6,7 @@ A workspace is a folder of plain files that documents an API and how to test it.
 
 1. Read `AGENTS.md` in the workspace root (the short version of this guide).
 2. Run `apistack info` (validation problems are listed at the end), then `apistack inbox`. If the MCP server is connected, `workspace_info` and `inbox_list` do the same.
-3. Handle the inbox items, then do what the human asked.
+3. Handle the inbox items, then do what the human asked. A `tool.updated` item lists what changed in the tool and what you have to do (`apistack release-notes`).
 4. Before you finish: `apistack info` must show no validation problems and no warnings you caused, and the inbox must be checked again.
 
 `apistack` means `npx klambox apistack` unless it is installed on the PATH. Run it inside the workspace folder, or pass `--workspace <dir>`.
@@ -18,6 +18,7 @@ A workspace is a folder of plain files that documents an API and how to test it.
     collections/<name>/endpoints/<id>.yaml   one endpoint per file (may sit in subfolders, see Folders)
     flows/<id>.yaml                     ordered steps that call endpoints (tests, data set-up)
     inbox/<id>.yaml                     requests between the human and you
+    .apistack-version.json              last tool version that opened the workspace; written by the server, leave it
     sources/                            raw material you were given (OpenAPI files, notes)
 
 The files are checked against JSON Schemas. Print one with `apistack schema <workspace|collection|endpoint|flow|auth-profile|inbox-item>` and read it before writing a file of that kind. Never guess a field name.

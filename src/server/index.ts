@@ -18,6 +18,8 @@ import { canonicalWorkspace } from "../core/workspace-key.js";
 import { mkdirSync, readdirSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { writeAtomic } from "../core/atomic.js";
+import { announceUpdate, writeMarker, UPDATE_TYPE } from "../core/update-notice.js";
+import { releases, releasesSince } from "../core/releases.js";
 
 // One vault and one switchable store for the whole process, so an unlocked vault stays unlocked when another workspace is opened.
 let vault: VaultSecretStore | null = null;
@@ -66,7 +68,7 @@ export interface ServerOptions {
 
 /** Read once at start, so it names the code that is running, not what an update has put on disk since. */
 const VERSION: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
-const AGENT_PATHS = new Set(["/api/workspace", "/api/agent/info", "/api/agent/endpoints", "/api/agent/endpoint", "/api/agent/search", "/api/agent/flows", "/api/agent/inbox", "/api/agent/auth-status", "/api/agent/approval", "/api/agent/run", "/api/agent/observed", "/api/agent/inbox/resolve", "/api/agent/variables"]);
+const AGENT_PATHS = new Set(["/api/workspace", "/api/agent/info", "/api/agent/endpoints", "/api/agent/endpoint", "/api/agent/search", "/api/agent/flows", "/api/agent/inbox", "/api/agent/auth-status", "/api/agent/approval", "/api/agent/run", "/api/agent/observed", "/api/agent/inbox/resolve", "/api/agent/variables", "/api/agent/releases"]);
 
 class HttpError extends Error { constructor(public code: number, msg: string) { super(msg); } }
 
@@ -101,6 +103,7 @@ const str = (v: unknown, name: string): string => {
  */
 export function startServer(opts: ServerOptions): Promise<Running> {
   assertWorkspaceOutsideRepo(opts.workspace, ENGINE_ROOT);
+  announceUpdate(opts.workspace);
   const store: SecretStore = opts.secrets ?? managedStore();
   const canSwitchStore = !opts.secrets;   // tests and the demo bring their own store
   const service = new Service({ workspaceRoot: opts.workspace, secrets: store, fetchImpl: opts.fetchImpl });
@@ -172,7 +175,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (path.startsWith("/api/agent/") || path === "/api/workspace") {
         const route = `${method} ${path}`;
         switch (route) {
-          case "GET /api/workspace": case "GET /api/agent/info": { const i = service.info(); return send(200, { ...i, inbox: i.inbox_waiting, version: VERSION }); }
+          case "GET /api/workspace": case "GET /api/agent/info": {
+            const i = service.info();
+            const update = service.inboxList().find((x) => x.type === UPDATE_TYPE)?.payload as { from?: string; to?: string } | undefined;
+            return send(200, { ...i, inbox: i.inbox_waiting, version: VERSION, ...(update ? { tool_update: { from: update.from, to: update.to } } : {}) });
+          }
+          case "GET /api/agent/releases": return send(200, releasesSince(q("since") || undefined));
           case "GET /api/agent/endpoints": return send(200, service.listEndpoints(q("collection") || undefined));
           case "GET /api/agent/endpoint": { const e = service.getEndpoint(q("collection"), q("id")); return e ? send(200, { card: e.card, endpoint: e.endpoint }) : send(404, { error: "not found" }); }
           case "GET /api/agent/search": return send(200, service.searchEndpoints(q("q")));
@@ -261,6 +269,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
               if (entries.length) throw new HttpError(400, "That folder has files in it but is not an apistack workspace (no apistack.yaml). Pick an empty folder or an existing workspace.");
               if (b.create !== true) return send(200, { status: "needs_create", path: target });
               mkdirSync(join(target, "collections"), { recursive: true }); mkdirSync(join(target, "inbox"), { recursive: true });
+              writeMarker(target);
               writeAtomic(join(target, "apistack.yaml"), `schema_version: 1\nname: ${JSON.stringify(target.split(sep).pop() || "workspace")}\nenvironments:\n  - { id: dev, name: dev, color: teal }\n  - { id: staging, name: staging, color: orange }\n  - { id: production, name: production, color: red, production: true }\n`, "utf8");
             }
             const next = await startServer({ ...opts, workspace: target, port: "stable" });
@@ -271,6 +280,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "POST /api/ui/logout": { const b = await readJson(req); await service.humanLogout(str(b.collection, "collection"), str(b.profile, "profile"), str(b.env, "env")); return send(200, { ok: true }); }
 
           // ---- docs ----
+          case "GET /api/ui/about": {
+            const p = JSON.parse(readFileSync(join(ENGINE_ROOT, "package.json"), "utf8")) as { version: string; description: string; author?: string; license?: string };
+            return send(200, { name: "apistack", version: p.version, description: p.description, author: p.author, license: p.license, source: "https://github.com/klambox/apistack", latest: releases()[0] });
+          }
           case "GET /api/ui/collections": return send(200, await service.uiCollections());
           case "GET /api/ui/endpoint": {
             const e = service.getEndpoint(q("collection"), q("id"));

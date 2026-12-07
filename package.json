@@ -1,6 +1,6 @@
 {
   "name": "apistack",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "description": "File-based API docs and tests for AI agents and humans: contracts, flows, and a human approval gate.",
   "license": "Apache-2.0",

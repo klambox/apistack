@@ -53,6 +53,7 @@ const ICONS = {
   trash: "M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.6 9h5.8l.6-9M7 7v4M9 7v4",
   dock: "M2.5 3h11v10h-11zM9.5 3v10",
   more: "M3.5 8h.01M8 8h.01M12.5 8h.01",
+  help: "M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM6.2 6.2a1.8 1.8 0 1 1 2.5 1.7c-.5.2-.7.6-.7 1.1v.4M8 11.5h.01",
 };
 export function icon(name) {
   const ns = "http://www.w3.org/2000/svg";

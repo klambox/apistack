@@ -72,6 +72,18 @@ const fail = (e: unknown) => ({ isError: true, content: [{ type: "text" as const
 const wrap = (fn: () => Promise<unknown>) => fn().then(text, fail);
 const qs = (o: Record<string, string | undefined>) => "?" + new URLSearchParams(Object.entries(o).filter(([, v]) => v) as [string, string][]).toString();
 
+// Said where an agent is told to start and finish, while the item is still open.
+async function updateReminder(): Promise<string> {
+  try {
+    const u = ((await call("GET", "/api/agent/info")) as { tool_update?: { from: string; to: string } }).tool_update;
+    return u ? `apistack was updated from ${u.from} to ${u.to}: read the "tool.updated" item in inbox_list, do what it asks, then close it with inbox_resolve.` : "";
+  } catch { return ""; }
+}
+const reminded = async (r: { isError?: boolean; content: { type: "text"; text: string }[] }) => {
+  const note = await updateReminder();
+  return note ? { ...r, content: [...r.content, { type: "text" as const, text: note }] } : r;
+};
+
 const mcp = new McpServer(
   { name: "apistack", version: (JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json"), "utf8")) as { version: string }).version },
   {
@@ -84,9 +96,9 @@ const mcp = new McpServer(
 
 mcp.registerTool("get_guide", { description: "The full working guide for this tool: workspace layout, file formats, how to document an API, the inbox, and the rules you must follow. Read it once at the start of a session.", inputSchema: {} }, () => {
   const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "instructions");
-  return { content: [{ type: "text" as const, text: readFileSync(join(dir, "workspace-guide.md"), "utf8") + "\n---\n\n" + readFileSync(join(dir, "agent.md"), "utf8") }] };
+  return reminded({ content: [{ type: "text" as const, text: readFileSync(join(dir, "workspace-guide.md"), "utf8") + "\n---\n\n" + readFileSync(join(dir, "agent.md"), "utf8") }] });
 });
-mcp.registerTool("workspace_info", { description: "Workspace summary: environments, collections, flows, inbox count, validation problems and size warnings.", inputSchema: {} }, () => wrap(() => call("GET", "/api/agent/info")));
+mcp.registerTool("workspace_info", { description: "Workspace summary: environments, collections, flows, inbox count, validation problems and size warnings.", inputSchema: {} }, () => wrap(() => call("GET", "/api/agent/info")).then(reminded));
 mcp.registerTool("list_endpoints", { description: "List endpoints, optionally of one collection.", inputSchema: { collection: z.string().optional() } }, (a) => wrap(() => call("GET", "/api/agent/endpoints" + qs({ collection: a.collection }))));
 mcp.registerTool("search_endpoints", { description: "Find endpoints by words (id, path, summary, tags). Every word must match.", inputSchema: { query: z.string().min(1) } }, (a) => wrap(() => call("GET", "/api/agent/search" + qs({ q: a.query }))));
 mcp.registerTool("get_endpoint", { description: "Compact endpoint card plus the full contract.", inputSchema: { collection: z.string(), id: z.string() } }, (a) => wrap(() => call("GET", "/api/agent/endpoint" + qs(a))));
@@ -94,7 +106,8 @@ mcp.registerTool("get_learned_schema", { description: "What real runs of an endp
 mcp.registerTool("list_flows", { description: "List flows.", inputSchema: {} }, () => wrap(() => call("GET", "/api/agent/flows")));
 mcp.registerTool("list_variables", { description: "Named values the human keeps for filling payloads (an order id, a customer id, a GUID). Read only. A dynamic one (GUID, random string, random number, timestamp) shows a fresh sample on every read.", inputSchema: { env: z.string().optional() } }, (a) => wrap(() => call("GET", "/api/agent/variables" + qs({ env: a.env }))));
 mcp.registerTool("auth_status", { description: "Which auth profiles are logged in. Shows status only, never a credential.", inputSchema: {} }, () => wrap(() => call("GET", "/api/agent/auth-status")));
-mcp.registerTool("inbox_list", { description: "Items the human left for you (notices and requests). Call at the start and end of every session.", inputSchema: { include_closed: z.boolean().optional() } }, (a) => wrap(() => call("GET", "/api/agent/inbox" + qs({ all: a.include_closed ? "1" : undefined }))));
+mcp.registerTool("inbox_list", { description: "Items the human left for you (notices and requests). Call at the start and end of every session.", inputSchema: { include_closed: z.boolean().optional() } }, (a) => wrap(() => call("GET", "/api/agent/inbox" + qs({ all: a.include_closed ? "1" : undefined }))).then(reminded));
+mcp.registerTool("release_notes", { description: "What changed in apistack and what you have to do about it. `since` is the last version you know.", inputSchema: { since: z.string().regex(/^\d+\.\d+\.\d+$/).optional() } }, (a) => wrap(() => call("GET", "/api/agent/releases" + qs({ since: a.since }))));
 mcp.registerTool(
   "inbox_resolve",
   { description: "Close or update an inbox item with a short note. Use needs_human when you are blocked.", inputSchema: { id: z.string(), status: z.enum(["seen", "done", "dismissed", "needs_human"]), note: z.string().default("") } },

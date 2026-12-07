@@ -9,7 +9,8 @@ This folder is an apistack workspace: API documentation and tests as plain files
 
 1. `apistack guide` prints the full working guide for this tool and its rules. Read all of it once per session.
 2. `apistack info` shows the workspace and any validation problems. `apistack inbox` lists the requests waiting for you.
-3. Do the inbox items, then what the human asked. Before you finish run `apistack info` (no problems) and `apistack inbox` again.
+3. A `tool.updated` item means apistack changed: read its notes, do the listed actions, check `apistack info`, then close it. `apistack release-notes --since x.y.z` shows the same notes.
+4. Do the inbox items, then what the human asked. Before you finish run `apistack info` (no problems) and `apistack inbox` again.
 
 ## Where things are
 
@@ -36,5 +37,5 @@ This folder is an apistack workspace: API documentation and tests as plain files
 
 ## Connect as an MCP server (optional)
 
-If your AI tool can start a local MCP server, register `npx -y klambox apistack mcp` with the environment variable `APISTACK_WORKSPACE` set to this folder's absolute path. The human starts the UI with `apistack serve` (the MCP server talks to it). Tools: `workspace_info`, `search_endpoints`, `get_endpoint`, `inbox_list`, `inbox_resolve`, `request_run`, `get_approval`, `get_run_result`, `list_variables`, `get_guide`.
+If your AI tool can start a local MCP server, register `npx -y klambox apistack mcp` with the environment variable `APISTACK_WORKSPACE` set to this folder's absolute path. The human starts the UI with `apistack serve` (the MCP server talks to it). Tools: `workspace_info`, `search_endpoints`, `get_endpoint`, `inbox_list`, `inbox_resolve`, `request_run`, `get_approval`, `get_run_result`, `list_variables`, `release_notes`, `get_guide`.
 <!-- apistack:end -->

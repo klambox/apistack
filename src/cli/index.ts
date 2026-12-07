@@ -9,6 +9,8 @@ import { search } from "../core/search.js";
 import { endpointCard } from "../core/card.js";
 import { pending } from "../core/inbox.js";
 import { decide } from "../core/gate.js";
+import { toolVersion, compareVersions } from "../core/releases.js";
+import { lastVersion } from "../core/update-notice.js";
 
 const ENGINE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -53,9 +55,12 @@ function main(argv: string[]): number {
   const out = (human: string, data: unknown) => console.log(values.json ? JSON.stringify(data, null, 2) : human);
 
   switch (cmd) {
-    case "info":
+    case "info": {
+      const last = lastVersion(dir);   // read only: the server records it and tells the inbox
+      const updated = compareVersions(last, toolVersion()) < 0 ? `UPDATED since ${last} (now ${toolVersion()}): run \`apistack release-notes --since ${last}\`` : "";
       out(
         [
+          updated,
           `${ws.meta.name}: ${ws.collections.length} collection(s), ${ws.collections.reduce((n, c) => n + c.endpoints.length, 0)} endpoint(s), ${ws.flows.length} flow(s), ${pending(ws.inbox).length} inbox item(s) waiting`,
           `environments: ${ws.meta.environments.map((e) => e.name + (e.production ? " (production)" : "")).join(", ")}`,
           ws.problems.length ? `PROBLEMS:\n${ws.problems.map((p) => "  - " + p).join("\n")}` : "no validation problems",
@@ -65,6 +70,7 @@ function main(argv: string[]): number {
         { name: ws.meta.name, problems: ws.problems, warnings: ws.warnings, ...(values.timing ? { timing: lastLoadStats } : {}) },
       );
       return ws.problems.length ? 1 : 0;
+    }
     case "collections":
       out(ws.collections.map((c) => `${c.meta.name}  (${c.endpoints.length} endpoints)  ${c.meta.title ? c.meta.title + "  " : ""}${c.meta.description ?? ""}`).join("\n"), ws.collections.map((c) => c.meta));
       return 0;

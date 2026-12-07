@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- When the server opens a workspace with a newer version, one "tool updated" item is left in the inbox with the notes and what the AI has to do. The managed block of AGENTS.md is refreshed.
+- `apistack release-notes` and the `release_notes` MCP tool; `apistack info` says when the workspace was last used by an older version.
+- The server records the last version in `.apistack-version.json` in the workspace.
+- A Help window with About and Guide.
+
 ## 0.12.0
 
 - A new wordmark: tube letters in the neon skin, with "api" lit in your accent colour and glowing with the Glow setting; weights of the system font in the other skins.

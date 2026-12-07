@@ -20,6 +20,7 @@ const HELP = `apistack ${VERSION}: API docs and tests for AI agents and humans
   apistack init [dir] [--name n]  create an empty workspace (default: current folder)
   apistack mcp                    MCP server on stdio for AI clients; set APISTACK_WORKSPACE
   apistack guide                  the working guide and rules for AI agents (what AGENTS.md points to)
+  apistack release-notes [--since x.y.z]   what changed, and what an AI has to do about it
   apistack schema <kind>          print a JSON Schema: workspace, collection, endpoint, flow, auth-profile, inbox-item
   apistack agents [dir]           write or refresh AGENTS.md in a workspace (your own text outside the block is kept)
   apistack collection create|rename ...   make a collection, or rename one with everything that belongs to it
@@ -62,32 +63,19 @@ async function init(args) {
     '  - { id: production, name: production, color: red, url: "https://api.example.com", production: true }',
     "",
   ].join("\n"), "utf8");
-  writeAgents(dir);
+  await writeAgents(dir);
+  (await import(src("core/update-notice.ts"))).writeMarker(dir);
   console.log(`Workspace created in ${dir} (with AGENTS.md for AI tools)\nNext: apistack serve "${dir}"  (set the real base URLs in Settings, then create a collection)`);
   return 0;
 }
 
-const BEGIN = "<!-- apistack:begin", END = "<!-- apistack:end -->";
 const read = (...p) => readFileSync(join(ROOT, ...p), "utf8");
+const writeAgents = async (dir) => (await import(src("core/agents-md.ts"))).writeAgents(dir);
 
-/** Writes the managed block of AGENTS.md. Text the person wrote outside the block is kept; an existing file without the block gets it appended. */
-function writeAgents(dir) {
-  const file = join(dir, "AGENTS.md");
-  const block = read("instructions", "workspace-agents.md").trim() + "\n";
-  let out = block;
-  if (existsSync(file)) {
-    const cur = readFileSync(file, "utf8");
-    const a = cur.indexOf(BEGIN), b = cur.indexOf(END);
-    out = a >= 0 && b > a ? cur.slice(0, a) + block.trimEnd() + cur.slice(b + END.length) : cur.trimEnd() + "\n\n" + block;
-  }
-  writeFileSync(file, out, "utf8");
-  return file;
-}
-
-function agents(args) {
+async function agents(args) {
   const dir = resolve(args[0] ?? process.env.APISTACK_WORKSPACE ?? ".");
   if (!existsSync(join(dir, "apistack.yaml"))) { console.error(`No workspace in ${dir}.`); return 2; }
-  console.log(`Wrote ${writeAgents(dir)}`);
+  console.log(`Wrote ${await writeAgents(dir)}`);
   return 0;
 }
 
@@ -222,6 +210,12 @@ async function main(argv) {
   register();
   if (cmd === "init") return await init(args.slice(1));
   if (cmd === "guide") { process.stdout.write(read("instructions", "workspace-guide.md") + "\n---\n\n" + read("instructions", "agent.md")); return 0; }
+  if (cmd === "release-notes") {
+    const since = flag(args, "--since");
+    const { releasesSince, releasesText } = await import(src("core/releases.ts"));
+    console.log(releasesText(releasesSince(since)));
+    return 0;
+  }
   if (cmd === "schema") return schema(args.slice(1));
   if (cmd === "agents") return agents(args.slice(1));
   if (cmd === "schemas") return schemasCmd(args.slice(1));

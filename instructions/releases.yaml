@@ -1,0 +1,25 @@
+# What each version changed, newest first. One source for the About page, `apistack release-notes`, the MCP tool and the
+# "tool updated" item an agent finds in its inbox. A version without an entry fails the tests.
+# agent_actions: what an AI working in a workspace has to do or check. Leave it out when there is nothing.
+- version: 0.13.0
+  date: "2026-12-07"
+  summary: Updates are announced to your AI, and there is a Help window.
+  breaking: false
+  changes:
+    - When the server opens a workspace with a newer version, it leaves one "tool updated" item in the inbox with these notes.
+    - The managed block in AGENTS.md is refreshed on update. Your own text outside it is kept.
+    - New `apistack release-notes` command and `release_notes` MCP tool.
+    - The server writes `.apistack-version.json` in the workspace to remember the last version. Keep it with the workspace.
+    - New Help window with About and Guide.
+  agent_actions:
+    - Read the managed block of AGENTS.md again; it was refreshed.
+    - Run `apistack info` and fix any validation problem it reports.
+    - Close the "tool updated" inbox item with a short note when done.
+- version: 0.12.0
+  date: "2026-12-07"
+  summary: A new wordmark and the Apache-2.0 license.
+  breaking: false
+  changes:
+    - A new wordmark beside the logo.
+    - Licensed under Apache-2.0.
+    - The repository moved to klambox/apistack. An install from the old address has to be removed and installed again.

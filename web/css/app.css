@@ -466,6 +466,24 @@ table.t td.n, table.t th.n { text-align:right }
 .set-body, .env-panel { display:grid; gap:16px; align-content:start }
 .set-row { display:grid; gap:6px; min-width:0 }
 .set-list { display:grid; gap:6px }
+/* ---- Help: it shares the Settings frame ---- */
+.set-panel code, .md pre { font-family:var(--font-mono); font-size:.92em; background:var(--code-bg); border-radius:4px }
+.set-panel code { padding:0 4px; overflow-wrap:anywhere }
+.help-body { display:grid; align-content:start; gap:8px; min-width:0 }
+.help-body h3 { font-size:calc(14px * var(--fs)) }
+.help-facts { display:grid; grid-template-columns:auto minmax(0,1fr); gap:3px 14px; margin:4px 0 }
+.help-facts dt { color:var(--muted) }
+.help-facts dd { margin:0; overflow-wrap:anywhere }
+.help-facts a { color:var(--accent) }
+.help-label { font-size:calc(11px * var(--fs)); letter-spacing:.03em; text-transform:uppercase; color:var(--muted) }
+.help-list { margin:6px 0 0; padding-left:18px; display:grid; gap:4px }
+.help-section { border-bottom:1px solid var(--border); padding:2px 0 }
+button.help-fold { width:100%; justify-content:flex-start; border:0; background:transparent; padding:6px 0; font-weight:600; white-space:normal; text-align:left; transform:none !important; filter:none !important }
+.help-fold .ic { flex:none; transition:transform .15s ease }
+.help-fold[aria-expanded="true"] .ic { transform:rotate(90deg) }
+.help-fold-body { padding:0 0 6px 22px; display:grid; gap:6px }
+.help-fold-body[hidden] { display:none }
+.modal .mb:has(.settings) a:focus-visible { outline:2px solid var(--accent) }
 .path-line { direction:rtl; text-align:left }
 .path-btn { justify-content:flex-start; width:100%; padding:4px 8px; border:1px solid var(--border); background:var(--code-bg) }
 .tok-row { display:flex; align-items:center; gap:8px; min-width:0; padding:4px 0; border-bottom:1px solid var(--border) }
