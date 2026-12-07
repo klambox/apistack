@@ -1,0 +1,18 @@
+schema_version: 1
+id: pets.create
+method: POST
+path: /v1/pets
+summary: Create a pet
+tags: [pets]
+status: draft
+requires_human: true
+safety: write
+auth: { profile: shop-user }
+request:
+  body:
+    content_type: application/json
+    schema: { type: object, required: [name], properties: { name: { type: string }, tag: { type: string } } }
+responses:
+  "201": { description: Created, schema: { type: object, properties: { id: { type: integer } } } }
+  "400": { description: Invalid body }
+provenance: { source: sources/petstore.openapi.json, confidence: medium }

@@ -1,0 +1,11 @@
+schema_version: 1
+name: petstore
+description: Example pet shop API.
+environment: dev
+default_auth_profile: shop-user
+auth_profiles:
+  shop-user:
+    type: login_endpoint
+    login_endpoint: auth.login
+    token_extract: { from: body, path: "$.access_token", expires_in_path: "$.expires_in" }
+    apply: { in: header, name: Authorization, prefix: "Bearer " }

@@ -1,0 +1,9 @@
+schema_version: 1
+id: 20261205-0001
+created_at: "2026-12-05T09:00:00Z"
+actor: human
+kind: request
+type: ask.document_endpoint
+target: { collection: petstore, endpoint: pets.delete }
+message: Please document the error responses and confirm the safety flag.
+status: new

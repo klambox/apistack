@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:apistack:schema:auth-profile:1",
+  "title": "Auth profile",
+  "description": "How a collection authenticates. Describes where a credential goes, never the credential itself. Values live in the secret store.",
+  "type": "object",
+  "required": [
+    "type"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "enum": [
+        "none",
+        "basic",
+        "bearer",
+        "api_key",
+        "login_endpoint",
+        "oauth2",
+        "oidc",
+        "jwt",
+        "cookie_session",
+        "digest",
+        "ntlm",
+        "aws_sigv4",
+        "hmac",
+        "mtls",
+        "custom"
+      ]
+    },
+    "login_endpoint": {
+      "type": "string",
+      "description": "Endpoint id (role: login) that a human runs from the UI to obtain the token."
+    },
+    "refresh_endpoint": {
+      "type": "string"
+    },
+    "token_extract": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "enum": [
+            "body",
+            "header"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "description": "JSONPath, header name or cookie name."
+        },
+        "expires_in_path": {
+          "type": "string"
+        },
+        "refresh_token_path": {
+          "type": "string"
+        }
+      }
+    },
+    "apply": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "in": {
+          "enum": [
+            "header",
+            "query",
+            "cookie"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "prefix": {
+          "type": "string"
+        }
+      }
+    },
+    "oauth2": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "flow": {
+          "enum": [
+            "authorization_code_pkce",
+            "client_credentials",
+            "password",
+            "device_code"
+          ]
+        },
+        "authorization_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "token_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "auth_from": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_-]*$",
+      "description": "<collection>/<profile>. Use the credential that profile holds instead of logging in again. One level only."
+    }
+  }
+}

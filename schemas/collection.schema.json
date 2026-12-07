@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:apistack:schema:collection:1",
+  "title": "Collection",
+  "description": "collections/<name>/collection.yaml",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "name"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\n\\r]+$",
+      "description": "The label people see, free text, any characters. name stays the folder and the key for logins and flows; title can be changed anytime."
+    },
+    "description": {
+      "type": "string"
+    },
+    "environment": {
+      "type": "string",
+      "description": "Id of the workspace environment this collection targets in the UI. The URL comes from that environment."
+    },
+    "base_path": {
+      "type": "string",
+      "pattern": "^(/[^\\s?#]*)?$",
+      "description": "Path appended to the environment URL, for example /v2. Empty for none."
+    },
+    "default_auth_profile": {
+      "type": "string"
+    },
+    "auth_profiles": {
+      "type": "object",
+      "description": "Profile name to profile definition. Secrets are never stored here.",
+      "additionalProperties": {
+        "$ref": "urn:apistack:schema:auth-profile:1"
+      }
+    },
+    "order": {
+      "type": "integer",
+      "description": "Position in the collection list. Set by dragging in the UI."
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:apistack:schema:flow:1",
+  "title": "Flow",
+  "description": "A scenario of ordered steps. The same flow is used for functional tests, test data creation and performance export.",
+  "type": "object",
+  "required": ["schema_version", "id", "steps"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "status": { "enum": ["draft", "verified", "deprecated"], "default": "draft" },
+    "marks": { "type": "array", "uniqueItems": true, "items": { "enum": ["human_verified", "do_not_modify", "needs_review"] } },
+    "dataset": { "type": "string", "description": "Path under datasets/." },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "endpoint"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+          "endpoint": { "type": "string", "description": "<collection>/<endpoint id>. Must not be a login endpoint." },
+          "with": {
+            "type": "object",
+            "description": "Overrides for path params, query, headers, body. Values may use {{vars.x}} and {{steps.<id>.<name>}}.",
+            "additionalProperties": true
+          },
+          "extract": {
+            "type": "object",
+            "description": "Variable name to JSONPath/header expression over the response.",
+            "additionalProperties": { "type": "string" }
+          },
+          "assert": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "status": { "type": "integer" },
+                "path": { "type": "string" },
+                "equals": {},
+                "exists": { "type": "boolean" },
+                "max_ms": { "type": "number" },
+                "schema": { "type": "boolean", "description": "Validate the response against the endpoint contract." }
+              }
+            }
+          },
+          "cleanup": { "type": "boolean", "description": "Marks a step that removes data created by earlier steps." }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+schema_version: 1
+id: pets.delete
+method: DELETE
+path: /v1/pets/{petId}
+summary: Delete a pet
+tags: [pets]
+status: draft
+requires_human: true
+safety: destructive
+auth: { profile: shop-user }
+request:
+  path_params:
+    petId: { type: integer }
+responses:
+  "204": { description: Deleted }
+  "404": { description: No such pet }
+marks: [needs_review]

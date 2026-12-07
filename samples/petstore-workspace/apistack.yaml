@@ -1,0 +1,7 @@
+schema_version: 1
+name: petstore-sample
+description: Public sample workspace used for tests and demos.
+environments:
+  - { id: dev, name: dev, color: teal, url: "https://dev.petstore.example" }
+  - { id: staging, name: staging, color: orange, url: "https://staging.petstore.example" }
+  - { id: production, name: production, color: red, url: "https://api.petstore.example", production: true }

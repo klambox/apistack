@@ -1,0 +1,16 @@
+schema_version: 1
+id: pets.get
+method: GET
+path: /v1/pets/{petId}
+summary: Get one pet by id
+tags: [pets]
+status: verified
+requires_human: false
+safety: read
+auth: { profile: shop-user }
+request:
+  path_params:
+    petId: { type: integer }
+responses:
+  "200": { description: The pet, schema: { type: object, properties: { id: { type: integer }, name: { type: string } } } }
+  "404": { description: No such pet }

@@ -1,0 +1,19 @@
+schema_version: 1
+id: pet-lifecycle
+name: Create, read and delete a pet
+status: draft
+steps:
+  - id: create
+    endpoint: petstore/pets.create
+    with: { body: { name: "{{vars.pet_name}}" } }
+    extract: { pet_id: "$.id" }
+    assert: [{ status: 201 }, { path: "$.id", exists: true }]
+  - id: read
+    endpoint: petstore/pets.get
+    with: { path_params: { petId: "{{steps.create.pet_id}}" } }
+    assert: [{ status: 200 }, { schema: true }]
+  - id: remove
+    endpoint: petstore/pets.delete
+    with: { path_params: { petId: "{{steps.create.pet_id}}" } }
+    assert: [{ status: 204 }]
+    cleanup: true

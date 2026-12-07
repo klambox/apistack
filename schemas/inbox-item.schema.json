@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:apistack:schema:inbox-item:1",
+  "title": "Inbox item",
+  "description": "One item the human left for the AI agent: a notice about something done in the UI, or a request.",
+  "type": "object",
+  "required": ["schema_version", "id", "created_at", "actor", "kind", "type", "status"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "id": { "type": "string", "pattern": "^[0-9a-z-]+$" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "actor": { "enum": ["human", "ai", "system"] },
+    "kind": { "enum": ["notice", "request"] },
+    "type": {
+      "type": "string",
+      "description": "Dotted event name, for example endpoint.added, flow.deleted, flow.marked, ask.document_endpoint."
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "collection": { "type": "string" },
+        "endpoint": { "type": "string" },
+        "flow": { "type": "string" }
+      }
+    },
+    "message": { "type": "string" },
+    "payload": { "type": "object" },
+    "status": { "enum": ["new", "seen", "done", "dismissed", "needs_human"] },
+    "resolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "at": { "type": "string", "format": "date-time" },
+        "by": { "enum": ["human", "ai"] },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}

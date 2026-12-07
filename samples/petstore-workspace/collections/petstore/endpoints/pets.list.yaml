@@ -1,0 +1,18 @@
+schema_version: 1
+id: pets.list
+method: GET
+path: /v1/pets
+summary: List pets
+tags: [pets]
+status: verified
+requires_human: false
+safety: read
+auth: { profile: shop-user }
+request:
+  query:
+    limit: { type: integer, minimum: 1, maximum: 100 }
+    status: { type: string, enum: [available, sold] }
+responses:
+  "200":
+    description: A page of pets
+    schema: { type: array, items: { type: object, properties: { id: { type: integer }, name: { type: string } } } }

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:apistack:schema:endpoint:1",
+  "title": "Endpoint",
+  "description": "One API endpoint: contract, docs and safety flags. One file per endpoint.",
+  "type": "object",
+  "required": ["schema_version", "id", "method", "path", "requires_human"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$", "description": "Stable id, unique inside a collection." },
+    "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] },
+    "path": { "type": "string", "pattern": "^/" },
+    "summary": { "type": "string" },
+    "description": { "type": "string" },
+    "tags": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+    "status": { "enum": ["draft", "verified", "deprecated"], "default": "draft" },
+    "requires_human": {
+      "type": "boolean",
+      "description": "Required. true means the runner holds the request until a human approves it. Only a human may change true to false."
+    },
+    "safety": { "enum": ["read", "write", "destructive"], "description": "Declared side effects. Used to relax requires_human only for read in non-production environments." },
+    "base_path": { "type": "string", "pattern": "^(/[^\\s?#]*)?$", "description": "Overrides the collection's path prefix for this endpoint only. Empty string means no prefix; absent means the collection's prefix. Useful for a login endpoint that lives outside the versioned path." },
+    "role": { "enum": ["login", "refresh", "logout"], "description": "Marks an authentication endpoint. Login endpoints are never runnable by an AI agent." },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "profile": { "type": "string" }, "none": { "type": "boolean" } }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } },
+        "path_params": { "type": "object", "additionalProperties": { "$ref": "#/$defs/schemaOrRef" } },
+        "query": { "type": "object", "additionalProperties": { "$ref": "#/$defs/schemaOrRef" } },
+        "body": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "content_type": { "type": "string" },
+            "schema": { "$ref": "#/$defs/schemaOrRef" },
+            "example": {}
+          }
+        }
+      }
+    },
+    "responses": {
+      "type": "object",
+      "propertyNames": { "pattern": "^([1-5][0-9][0-9]|default)$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": { "type": "string" },
+          "content_type": { "type": "string" },
+          "schema": { "$ref": "#/$defs/schemaOrRef" },
+          "example": {}
+        }
+      }
+    },
+    "examples": { "type": "array", "items": { "type": "object" } },
+    "notes": { "type": "string" },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": { "type": "string" },
+        "imported_at": { "type": "string", "format": "date-time" },
+        "hash": { "type": "string" },
+        "confidence": { "enum": ["low", "medium", "high"] }
+      }
+    },
+    "marks": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["human_verified", "do_not_modify", "needs_review"] },
+      "description": "Human marks. An AI agent must not remove a mark, only propose."
+    }
+  },
+  "$defs": {
+    "schemaOrRef": {
+      "type": "object",
+      "description": "Inline JSON Schema, or { $ref: 'schemas/<file>.json' } into the collection."
+    }
+  }
+}

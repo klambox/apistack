@@ -1,0 +1,17 @@
+node_modules/
+dist/
+# A workspace is user data and must never be committed with the engine.
+# Only the bundled sample under samples/ is tracked.
+/workspace/
+/workspaces/
+*.secret
+.env
+.DS_Store
+
+# Running the server or tests against the bundled sample writes runtime files next to it. Never track them.
+samples/**/.apistack-server.json
+samples/**/audit.log
+samples/**/runs/
+samples/**/approvals/
+
+samples/**/observed/

@@ -1,0 +1,672 @@
+/* Dark Utility: a dense, quiet UI for a tool. Colour carries meaning (see the table in the design notes). */
+:root { --fs:1.2;   /* the default text size is 120% of the sizes written below; Settings, Appearance moves it between 90% and 150% */
+  --bg:#1e1f24; --panel:#26282f; --border:#3a3d46; --code-bg:#16171b; --output-bg:#101114; --scroll-thumb:#565a66;
+  --text:#e4e5e9; --muted:#9297a3; --accent:#5b8def; --ok:#4caf7d; --fail:#e5645a; --warning:#d99a3d;
+  /* Editor syntax has its own palette so a string never reads as a status colour. */
+  --syn-key:#8ab4f8; --syn-str:#c3a6f0; --syn-num:#e0b872; --syn-kw:#7fc8c0;
+  --font-ui:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,"Roboto Mono","Noto Sans Mono","DejaVu Sans Mono",monospace;
+}
+:root[data-theme="light"] {
+  --bg:#f5f6f8; --panel:#fff; --border:#d8dae0; --code-bg:#eceef1; --output-bg:#e2e4e8; --scroll-thumb:#b4b9c4;
+  --text:#1e1f24; --muted:#6b7280; --accent:#3b6fd4; --ok:#2f9d63; --fail:#d43f34; --warning:#b3791f;
+  --syn-key:#2b5ab5; --syn-str:#7a4cc2; --syn-num:#9a6a12; --syn-kw:#17766d;
+}
+/* Five named themes. Each is a full set of tokens for dark and light; Settings, Appearance picks one (data-skin on the root).
+ * Ocean: deep sea-blue surfaces, a clear ocean-blue accent. Honey, Mono and Neon are below. Matcha: warm olive-green surfaces, a muted matcha-green accent.
+ * Same roles in both: accent is selected/focus/primary, --ok is success. In Matcha the success colour is a teal so it never reads as
+ * "selected"; in Ocean it stays the usual green. --on-accent is the text colour on an accent fill (matcha is light enough to need dark text). */
+:root { --on-accent:#fff }
+:root[data-skin="ocean"] {
+  --bg:#121c26; --panel:#1a2733; --border:#2d4052; --code-bg:#0e1620; --output-bg:#0a1118; --scroll-thumb:#46607a;
+  --text:#e0e9f1; --muted:#8aa0b3; --accent:#2578ba; --ok:#4caf7d; --fail:#e5645a; --warning:#d99a3d;
+  --syn-key:#7fc4f0; --syn-str:#c3a6f0; --syn-num:#e0b872; --syn-kw:#7fc8c0;
+}
+:root[data-skin="ocean"][data-theme="light"] {
+  --bg:#eef4f8; --panel:#fff; --border:#cfdce6; --code-bg:#e3edf3; --output-bg:#d6e3ec; --scroll-thumb:#a9bccb;
+  --text:#16212b; --muted:#5d7385; --accent:#1b78b8; --ok:#2f9d63; --fail:#d43f34; --warning:#b3791f;
+  --syn-key:#1b5f94; --syn-str:#7a4cc2; --syn-num:#9a6a12; --syn-kw:#17766d;
+}
+:root[data-skin="matcha"] {
+  --bg:#010101; --panel:#0e0e0e; --border:#262626; --code-bg:#010101; --output-bg:#000000; --scroll-thumb:#4a4a4a;
+  --text:#e6e9df; --muted:#98a08c; --accent:#7fa445; --on-accent:#141a0c; --ok:#4fbfa6; --fail:#e5645a; --warning:#d99a3d;
+  --syn-key:#a5c16b; --syn-str:#caa38f; --syn-num:#d1a85e; --syn-kw:#6bb9b1;
+}
+:root[data-skin="matcha"][data-theme="light"] {
+  --bg:#f0f1e7; --panel:#f9f9f3; --border:#d8dbc7; --code-bg:#e8eadb; --output-bg:#dde0cd; --scroll-thumb:#b1b89e;
+  --text:#20241a; --muted:#6b705c; --accent:#456f16; --on-accent:#fff; --ok:#1f8f78; --fail:#d43f34; --warning:#b3791f;
+  --syn-key:#3b600b; --syn-str:#8c4a2d; --syn-num:#895c04; --syn-kw:#07675e;
+}
+/* Honey: warm amber-brown surfaces and a golden accent. Warning is moved to burnt orange and error to a cooler red so neither reads as the accent. */
+:root[data-skin="honey"] {
+  --bg:#1a1610; --panel:#241e18; --border:#3d3426; --code-bg:#13100b; --output-bg:#0d0b08; --scroll-thumb:#5a4e3a;
+  --text:#efe6d6; --muted:#a39580; --accent:#efae2f; --on-accent:#1a1204; --ok:#6cc070; --fail:#e5484d; --warning:#ef7d3b;
+  --syn-key:#e3bd6d; --syn-str:#d6a289; --syn-num:#8cc69d; --syn-kw:#7cb5cd;
+}
+:root[data-skin="honey"][data-theme="light"] {
+  --bg:#f7f1e3; --panel:#fcfaf4; --border:#e3d6b7; --code-bg:#eee5cd; --output-bg:#e5d9bc; --scroll-thumb:#c1b18a;
+  --text:#2a2216; --muted:#7a6b50; --accent:#a0631a; --on-accent:#fff; --ok:#2f8f4a; --fail:#cc2f35; --warning:#b85a14;
+  --syn-key:#845915; --syn-str:#9d4f2a; --syn-num:#2c7747; --syn-kw:#196787;
+}
+/* Mono: pure greys by default, ALL of them: the accent is white in dark mode and black in light mode (selected means inverted), and success, error,
+ * warning and the syntax colours are greys told apart only by brightness. The Saturation slider (0 to 100, default 0) brings their colour back; the
+ * hues it blends toward live in theme.js (MONO_TINT). */
+:root[data-skin="mono"] {
+  --bg:#090909; --panel:#121212; --border:#292929; --code-bg:#070707; --output-bg:#030303; --scroll-thumb:#505050;
+  --text:#ededed; --muted:#8c8c8c; --accent:#eaeaea; --on-accent:#0d0d0d; --ok:#c4c4c4; --fail:#9c9c9c; --warning:#e0e0e0;
+  --syn-key:#f7f7f7; --syn-str:#b5b5b5; --syn-num:#979797; --syn-kw:#cecece;
+  /* environment labels are grey too, one step of brightness apart; Saturation blends them back toward the palette colours */
+  --env-blue:#e0e0e0; --env-teal:#cfcfcf; --env-green:#bdbdbd; --env-orange:#acacac; --env-red:#9a9a9a; --env-purple:#898989; --env-pink:#787878; --env-grey:#6a6a6a;
+}
+:root[data-skin="mono"][data-theme="light"] {
+  --bg:#eeeeee; --panel:#f9f9f9; --border:#d4d4d4; --code-bg:#e6e6e6; --output-bg:#dadada; --scroll-thumb:#afafaf;
+  --text:#111111; --muted:#6b6b6b; --accent:#0c0c0c; --on-accent:#ffffff; --ok:#555555; --fail:#333333; --warning:#777777;
+  --syn-key:#000000; --syn-str:#3e3e3e; --syn-num:#5f5f5f; --syn-kw:#1c1c1c;
+  --env-blue:#1a1a1a; --env-teal:#2e2e2e; --env-green:#424242; --env-orange:#575757; --env-red:#6b6b6b; --env-purple:#808080; --env-pink:#949494; --env-grey:#a6a6a6;
+}
+/* Neon: a colourful, energetic theme (after the glowing coloured strands in the reference). Surfaces are near-black with a faint violet tint, so the
+ * accent and status colours carry the energy. Code uses three hues (cyan keys, violet strings and keywords, yellow numbers). The accent and background are the user's picks (Settings, Appearance; presets and
+ * the engine are in theme.js), default hot pink on near-black. Status colours stay distinct from it: success neon green, errors vermilion,
+ * warnings yellow. Pick green or red as the accent and it will sit close to a status colour, which is the user's call, and Settings says so.
+ * A soft glow marks the accent in dark mode only. --on-accent is dark text in dark mode, white in light mode; theme.js recomputes it for a custom accent. */
+:root[data-skin="neon"] {
+  --bg:#0b0912; --panel:#14111f; --border:#2c2548; --code-bg:#08060f; --output-bg:#050309; --scroll-thumb:#5f4fa8;
+  --text:#f4efff; --muted:#a79fd6; --accent:#ff2bd6; --on-accent:#1a0010; --ok:#00ff85; --fail:#ff5a1f; --warning:#ffd400;
+  --syn-key:#1ae6ff; --syn-str:#b78bff; --syn-num:#ffd60a; --syn-kw:#b78bff;
+}
+:root[data-skin="neon"][data-theme="light"] {
+  --bg:#f5f1ff; --panel:#fff; --border:#d9cdf7; --code-bg:#ebe3fc; --output-bg:#ddd2f6; --scroll-thumb:#b5a3e6;
+  --text:#1a1233; --muted:#6a5f95; --accent:#d40eb0; --on-accent:#fff; --ok:#07a85a; --fail:#d94a0f; --warning:#b38600;
+  --syn-key:#0a7f99; --syn-str:#6d34d6; --syn-num:#9a6a12; --syn-kw:#6d34d6;
+}
+:root[data-skin="neon"] .brand svg.mark path:nth-child(2) { stroke:#ffd60a }
+:root[data-skin="neon"] .brand svg.mark path:nth-child(3) { stroke:#1ae6ff }
+:root[data-skin="neon"]:not([data-theme="light"]) button.primary,
+:root[data-skin="neon"]:not([data-theme="light"]) button.chip[aria-pressed="true"],
+:root[data-skin="neon"]:not([data-theme="light"]) .chip.accent { box-shadow:0 0 var(--glow-r, 1px) color-mix(in srgb, var(--accent) var(--glow-a, 5%), transparent) }
+:root[data-skin="neon"]:not([data-theme="light"]) nav.tabs button[aria-selected="true"] { box-shadow:0 2px var(--glow-t, .8px) -3px color-mix(in srgb, var(--accent) var(--glow-ta, 100%), transparent) }
+:root[data-skin="neon"]:not([data-theme="light"]) button:focus-visible, :root[data-skin="neon"]:not([data-theme="light"]) input:focus-visible,
+:root[data-skin="neon"]:not([data-theme="light"]) textarea:focus-visible { box-shadow:0 0 0 1px var(--accent), 0 0 var(--glow-r, 1px) color-mix(in srgb, var(--accent) var(--glow-fa, 6%), transparent) }
+:root[data-skin="neon"]:not([data-theme="light"]) .brand svg.mark .top { filter:drop-shadow(0 0 var(--glow-l, .25px) var(--accent)) }
+/* mono-textures:start */
+/* Mono with Saturation 0 ("flat", data-flat on the root, set by theme.js) has no colour. Every status dot is then told apart by a fine
+ * texture (the same one wherever it appears, with or without text beside it): ok is solid, warning a thin ring, error a ring with a hairline slash.
+ * Chips, badges, method labels and environment dots, and the borders of any of them, get no texture: their text says what they mean. */
+:root[data-flat] .dot { width:10px; height:10px }
+:root[data-flat] .dot.warn { background:transparent; box-shadow:inset 0 0 0 1.5px var(--warning) }
+:root[data-flat] .dot.fail { background:linear-gradient(45deg, transparent calc(50% - .7px), var(--fail) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .7px)); box-shadow:inset 0 0 0 1px var(--fail) }
+/* mono-textures:end */
+/* The brand mark: three pills, the top one in the accent colour. */
+.brand { display:inline-flex; align-items:center; gap:8px }
+.brand svg.mark { flex:none; fill:none; stroke:var(--muted); stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round }
+.brand svg.mark .top { stroke:var(--accent) }
+/* The name: weights of the system font, except in the neon skin, which gets the tube letters with "api" lit in the accent the person chose. */
+.brand .brand-name { display:inline-flex; align-items:center; font-size:18px }   /* fixed, like the mark and the tube letters: at the largest text size it would push the version out */
+.wm-text b { font-weight:700; color:var(--text) }
+.wm-text span { font-weight:300; color:var(--muted) }
+.brand svg.wm-tubes { display:none; flex:none; fill:none; stroke:var(--muted); stroke-width:1.55; stroke-linecap:round; stroke-linejoin:round; overflow:visible }
+.brand svg.wm-tubes .lit { stroke:var(--accent) }
+:root[data-skin="neon"] .wm-text { display:none }
+:root[data-skin="neon"] .brand svg.wm-tubes { display:block }
+/* The Glow setting drives --glow-w; light mode stays flat so the letters keep their edge. */
+:root[data-skin="neon"]:not([data-theme="light"]) .brand svg.wm-tubes .lit { filter:drop-shadow(0 0 var(--glow-w, 2px) var(--accent)) }
+* { box-sizing:border-box }
+html, body { height:100% }
+body { margin:0; background:var(--bg); color:var(--text); font:calc(13px * var(--fs))/1.45 var(--font-ui); overflow:hidden }
+h1, h2, h3, h4, p { margin:0 }
+.muted { color:var(--muted) } .mono { font-family:var(--font-mono); font-size:calc(12px * var(--fs)) }
+.grow { flex:1; min-width:0 }
+.ell { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+.hidden { display:none !important }
+
+/* ---- scroll bars: thin, themed. The standard properties only where ::-webkit-scrollbar is unsupported (Firefox). ---- */
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width:thin; scrollbar-color:var(--scroll-thumb) transparent } }
+::-webkit-scrollbar { width:6px; height:6px }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent }
+::-webkit-scrollbar-thumb { background:var(--scroll-thumb); border-radius:3px }
+::-webkit-scrollbar-thumb:hover { background:var(--muted) }
+.scroll { overflow:auto; overscroll-behavior:contain; touch-action:pan-x pan-y }
+
+/* ---- buttons: three tiers by fill and border ---- */
+button, input, textarea, select { appearance:none; -webkit-appearance:none; font:inherit; color:var(--text); border-radius:5px; margin:0 }
+button { background:var(--panel); border:1px solid var(--border); padding:5px 12px; cursor:pointer; transition:transform .08s ease, filter .15s ease, background .12s ease; display:inline-flex; align-items:center; gap:6px; white-space:nowrap }
+button:focus-visible, input:focus-visible, textarea:focus-visible, .dd:focus-visible { outline:none; border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) }
+@media (hover:hover) { button:hover:not(:disabled) { transform:translateY(-1px); filter:brightness(1.15) } }
+button:active:not(:disabled) { transform:scale(.92) }
+button:disabled { opacity:.4; cursor:default }
+button.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent) }
+button.ghost { background:transparent; border-color:transparent; color:var(--muted) }
+@media (hover:hover) { button.ghost:hover:not(:disabled) { color:var(--text); background:var(--panel); filter:none; transform:none } }
+button.danger { background:transparent; border-color:var(--fail); color:var(--fail) }
+button.ok { background:color-mix(in srgb, var(--ok) 22%, transparent); border-color:var(--ok) }
+button.icon { padding:0; width:30px; height:30px; justify-content:center; background:transparent; border-color:transparent; color:var(--muted); position:relative }
+button.icon svg, .ic { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; flex:none }
+@media (hover:hover) { button.icon:hover:not(:disabled) { background:var(--panel); color:var(--text); filter:none; transform:none } }
+button.icon[aria-pressed="true"], button.icon[aria-expanded="true"] { color:var(--accent) }
+@media (hover:none) { button.icon { width:38px; height:38px } }
+.badge { position:absolute; top:1px; right:0; min-width:15px; height:15px; padding:0 4px; border-radius:8px; background:var(--accent); color:var(--on-accent); font-size:calc(10px * var(--fs)); line-height:15px; text-align:center }
+.badge.warn { background:var(--warning) }
+
+/* ---- inputs ---- */
+input, textarea { background:var(--code-bg); border:1px solid var(--border); padding:5px 8px; font-size:calc(12.5px * var(--fs)); width:100%; min-width:0 }
+input[type="search"]::-webkit-search-cancel-button { -webkit-appearance:none }
+input::placeholder, textarea::placeholder { color:var(--muted) }
+input.invalid, textarea.invalid { border-color:var(--fail) }
+input[type="checkbox"] { width:16px; height:16px; padding:0; border-radius:3px; cursor:pointer; position:relative; flex:none }
+input[type="checkbox"]:checked { background:var(--accent); border-color:var(--accent) }
+input[type="checkbox"]:checked::after { content:""; position:absolute; left:4px; top:1px; width:4px; height:8px; border:solid var(--on-accent); border-width:0 2px 2px 0; transform:rotate(45deg) }
+.mono-input { font-family:var(--font-mono) }
+label.field { display:grid; gap:4px } label.field > span, .lbl { font-size:calc(11px * var(--fs)); letter-spacing:.03em; text-transform:uppercase; color:var(--muted) }
+.hint { font-size:calc(11px * var(--fs)); color:var(--muted) }
+
+/* ---- environment colours: the human's own labels, a fixed palette so they stay readable in both themes.
+   They tell environments apart; they are not a status, so green and red here do not mean ok or failed. ---- */
+:root { --env-blue:#5b8def; --env-teal:#3fb2a8; --env-green:#5fae6a; --env-orange:#e0903d; --env-red:#e5645a; --env-purple:#a07be0; --env-pink:#e078b0; --env-grey:#8a8f9c }
+:root[data-theme="light"] { --env-blue:#3b6fd4; --env-teal:#1f8f86; --env-green:#3a8c46; --env-orange:#b86b17; --env-red:#d43f34; --env-purple:#7a54c4; --env-pink:#c24f8d; --env-grey:#6b7280 }
+.env-dot { width:10px; height:10px; border-radius:50%; background:var(--c); flex:none }
+
+/* ---- chips, tags, status ---- */
+/* Twice the font's own offset on the opposite side moves the text by that offset (inkcenter.js). In em, so it follows the text size. */
+.chip, .chip-label, .chip-x { --pill-top:max(0px, calc(var(--ink-low, 0) * -2em)); --pill-bottom:max(0px, calc(var(--ink-low, 0) * 2em)) }
+.chip { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:12px; padding:var(--pill-top) 9px var(--pill-bottom); font-size:calc(11.5px * var(--fs)); line-height:1.2; color:var(--muted); background:transparent; min-height:24px }
+button.chip { padding:var(--pill-top) 9px var(--pill-bottom); border-radius:12px }
+button.chip[aria-pressed="true"], .chip.accent { border-color:var(--accent); color:var(--accent) }
+.chip.ok { border-color:var(--ok); color:var(--ok) } .chip.fail { border-color:var(--fail); color:var(--fail) } .chip.warn { border-color:var(--warning); color:var(--warning) }
+.chip .x { cursor:pointer; opacity:.7 } .chip .x:hover { opacity:1 }
+.dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none } .dot.ok { background:var(--ok) } .dot.warn { background:var(--warning) } .dot.fail { background:var(--fail) }
+.m { display:inline-block; min-width:44px; text-align:center; font:600 calc(10px * var(--fs))/1 var(--font-mono); padding:3px 0; border-radius:3px; border:1px solid var(--border); color:var(--muted); letter-spacing:.02em }
+.m.get { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 50%, var(--border)) }
+.m.delete { color:var(--fail); border-color:color-mix(in srgb, var(--fail) 50%, var(--border)) }
+.m.post, .m.put, .m.patch { color:var(--accent); border-color:color-mix(in srgb, var(--accent) 50%, var(--border)) }
+
+/* ---- shell ---- */
+#app { height:100%; display:grid; grid-template-rows:48px minmax(0,1fr); grid-template-columns:minmax(0,1fr) }
+header.top { display:flex; align-items:center; gap:10px; padding:0 12px; border-bottom:1px solid var(--border); background:var(--panel) }
+header.top h1 { font-size:calc(15px * var(--fs)); font-weight:600; margin:0 }
+.ver { font:calc(11px * var(--fs)) var(--font-mono); color:var(--muted); flex:none }
+.top-side { display:flex; align-items:center; gap:8px; min-width:0 }
+/* 8px on the right, not 10, puts the button on the same edge as the buttons of the tree rows. It is quiet: collections are made rarely. */
+.ws-row { gap:4px; padding:4px 8px 4px 10px }
+/* 9px is the search box's border plus padding, so the name starts where the text inside the box does. */
+.ws-name { flex:1; padding-left:9px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:calc(12px * var(--fs)); font-weight:600; color:var(--muted) }
+.ws-name.bad { color:var(--fail); white-space:normal }
+.ws-row button.icon { flex:none; width:24px; min-width:24px; height:24px; min-height:24px; padding:0; color:var(--muted); border-color:transparent; background:transparent }
+@media (hover:hover) { .ws-row button.icon:hover { color:var(--text); background:var(--bg) } }
+@media (pointer:coarse) { .ws-row button.icon { width:34px; min-width:34px; height:34px; margin-right:-5px } }
+/* Wide screens: logo on the search box's left edge, the first tab's text above the page's own text. */
+@media (min-width:821px) {
+  header.top { padding-left:0 }
+  .brand svg.mark { margin-left:-2px }   /* the pills are centred in their box, so the box steps out for their edge to meet the search box's */
+  .top-side { box-sizing:border-box; width:var(--head-side,300px); flex:none; padding:0 11px 0 10px; margin-right:-10px; overflow:hidden }
+}
+@media (max-width:820px) { .top-side { display:contents } }
+/* The strip lies over the header's bottom line, so the selected tab's underline is that line, not a second one above it. More tabs than fit
+   scroll sideways (swipe, wheel or arrow keys), so its bar is hidden; they never wrap or get cut off. */
+nav.tabs { display:flex; gap:2px; align-self:stretch; flex:0 1 auto; min-width:0; margin-bottom:-1px; overflow-x:auto; overflow-y:hidden; overscroll-behavior:contain; touch-action:pan-x; scrollbar-width:none }
+nav.tabs::-webkit-scrollbar { display:none }
+nav.tabs button { flex:none }
+nav.tabs button { border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:var(--muted); padding:0 12px; height:100%; transform:none; filter:none }
+nav.tabs button[aria-selected="true"] { color:var(--text); border-bottom-color:var(--accent) }
+nav.tabs button:focus-visible { box-shadow:inset 0 0 0 1px var(--accent) }   /* inside the button: the scrolling strip would cut a ring outside it */
+.body { display:grid; grid-template-columns:var(--side-col) minmax(0,1fr); min-height:0 }
+aside.side { border-right:1px solid var(--border); min-height:0; display:flex; flex-direction:column; background:var(--panel) }
+/* The width in use: the saved one, never more than 45% of the window. */
+.body { position:relative; --side-col:min(var(--side-w,300px), 45vw) }
+/* With the Watch panel docked (380px) the page in the middle keeps at least 480px. */
+@media (min-width:1200px) { .body.watch-docked { --side-col:max(220px, min(var(--side-w,300px), calc(100vw - 860px))) } }
+/* Sits over the left panel's border; invisible at rest, an accent line while hovered, focused or dragged. */
+.side-grip { position:absolute; top:0; bottom:0; left:calc(var(--side-col) - 4px); width:7px; z-index:20; cursor:col-resize; touch-action:none; outline:none }
+.side-grip::after { content:""; position:absolute; top:0; bottom:0; left:2px; width:2px; background:transparent; transition:background .12s ease }
+.side-grip:focus-visible::after, .side-grip.drag::after { background:var(--accent) }
+@media (hover:hover) { .side-grip:hover::after { background:var(--accent) } }
+@media (pointer:coarse) { .side-grip { left:calc(var(--side-col) - 9px); width:18px } .side-grip::after { left:8px } }
+/* No hover on a touch screen: a short resting mark says the edge can be dragged. */
+@media (hover:none) { .side-grip::before { content:""; position:absolute; top:calc(50% - 18px); height:36px; left:7px; width:4px; border-radius:2px; background:var(--scroll-thumb) } }
+body.resizing { cursor:col-resize; user-select:none }
+main.main { min-width:0; min-height:0; display:flex; flex-direction:column }
+/* Two rows that mirror the page beside them: search level with the collection bar, workspace level with the endpoint header (headline.js). */
+.side-head { display:flex; flex-direction:column; border-bottom:1px solid var(--border); flex:none }
+.side-search, .ws-row { box-sizing:border-box; display:flex; align-items:center; min-width:0; min-height:43px }
+.side-search { padding:4px 10px; border-bottom:1px solid var(--border) }
+.side-search input { flex:1; min-width:0 }
+.side-list { flex:1; padding:6px 6px 16px }
+.col { margin:2px 0 6px; --tree-base:38px }   /* where a collection's children start: one level right of its caret. The drawer, which has no drag grip, overrides it in its media query */
+.col-head { display:flex; align-items:center; gap:4px; padding:3px 0 3px 4px; border-radius:6px; position:relative }
+@media (hover:hover) { .col-head:hover { background:var(--bg) } }
+.col-head .name { font-weight:600; cursor:pointer; flex:1; min-width:0 }
+.col-head .tools { display:flex; opacity:0; transition:opacity .12s ease }
+.col-head:hover .tools, .col-head:focus-within .tools { opacity:1 }
+@media (hover:none) { .col-head .tools { opacity:1 } }
+.col-head .grip { cursor:grab; color:var(--muted) }
+.drop-before::before, .drop-after::after { content:""; position:absolute; left:0; right:0; height:2px; background:var(--accent) }
+.drop-before::before { top:-2px } .drop-after::after { bottom:-2px }
+.ep { display:flex; align-items:center; gap:8px; width:100%; border:0; background:transparent; padding:4px 0 4px 22px; border-radius:6px; text-align:left; transform:none !important; filter:none !important; color:var(--text) }
+@media (hover:hover) { .ep:hover { background:var(--bg) } }
+.ep[aria-current="true"] { background:var(--bg); outline:1px solid var(--border) }
+.ep .id { font-size:calc(12.5px * var(--fs)) }
+/* the held-results count: small and faint so a busy list stays calm; it brightens on hover and on the selected row */
+.ep-runs { flex:none; box-sizing:border-box; font:calc(10.5px * var(--fs))/calc(15px * var(--fs)) var(--font-mono); color:var(--muted); border:1px solid var(--border); border-radius:8px; padding:0 4px; min-width:22px; text-align:center; opacity:.6 }
+.ep:hover .ep-runs, .ep[aria-current="true"] .ep-runs { opacity:.9 }
+/* a login endpoint has no run history, so the key takes the place of the count chip at the right end of the row (same faint look) */
+.ep-lock { flex:none; display:inline-flex; align-items:center; color:var(--muted); opacity:.6 }
+.ep:hover .ep-lock, .ep[aria-current="true"] .ep-lock { opacity:.9 }
+.ep-lock .ic { width:13px; height:13px }
+.caret { transition:transform .15s ease } .caret.open { transform:rotate(90deg) }
+
+.bar { display:flex; align-items:center; gap:8px; padding:8px 14px; border-bottom:1px solid var(--border); flex-wrap:wrap; background:var(--panel) }
+.pane { flex:1; min-height:0; min-width:0; padding:12px 14px 32px }
+.pane > .inner { max-width:1120px; margin:0 auto; display:grid; gap:14px; grid-template-columns:minmax(0,1fr) }
+.empty { color:var(--muted); padding:40px 0; text-align:center }
+.title { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+/* The endpoint header stays put while the page scrolls underneath it. */
+.ep-head { display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--border); background:var(--panel); min-width:0 }
+.ep-head .title { flex:1; min-width:0 }
+.ep-actions { display:flex; align-items:center; gap:8px; flex:none }
+.seg { display:inline-flex; border:1px solid var(--border); border-radius:5px; overflow:hidden }
+.seg button { border:0; border-radius:0; background:transparent; color:var(--muted); padding:4px 10px; transform:none !important; filter:none !important }
+.seg button[aria-pressed="true"] { background:var(--bg); color:var(--text) }
+.seg button + button { border-left:1px solid var(--border) }
+.env-row { display:grid; gap:6px; padding:10px; border:1px solid var(--border); border-radius:8px; background:var(--code-bg) }
+.env-row .line { display:flex; align-items:center; gap:8px; min-width:0 }
+.env-row.is-hidden { opacity:.65 }
+.modal .mb:has(.env-list) { grid-template-rows:auto minmax(0,1fr) auto auto }
+.env-list { min-height:0; display:grid; gap:8px; align-content:start; overflow:auto; overscroll-behavior:contain }
+.title h2 { font-size:calc(15px * var(--fs)); font-weight:600; font-family:var(--font-mono) }
+.sec { display:grid; gap:8px; min-width:0 }
+.pane > .inner > *, .box { min-width:0 }
+.sec > h3 { font-size:calc(13.5px * var(--fs)); font-weight:600 }
+.row { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.box { border:1px solid var(--border); border-radius:8px; background:var(--panel); padding:12px }
+table.t { width:100%; border-collapse:collapse; font-size:calc(12.5px * var(--fs)) }
+table.t th { text-align:left; font-weight:600; font-size:calc(11px * var(--fs)); letter-spacing:.03em; text-transform:uppercase; color:var(--muted); padding:5px 8px; border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--panel) }
+table.t td { padding:5px 8px; border-bottom:1px solid var(--border); vertical-align:top; overflow-wrap:anywhere }
+table.t td.n, table.t th.n { text-align:right }
+.tabs-in { display:flex; gap:2px; border-bottom:1px solid var(--border); overflow-x:auto }
+.tabs-in button { border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:var(--muted); transform:none; filter:none; padding:7px 12px }
+.tabs-in button[aria-selected="true"] { color:var(--text); border-bottom-color:var(--accent) }
+
+/* ---- popovers, modal, toast ---- */
+.pop { position:fixed; z-index:50; background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 22px rgba(0,0,0,.4); width:380px; max-width:calc(100vw - 20px); max-height:70vh; display:flex; flex-direction:column }
+.pop > .head { padding:10px 12px; border-bottom:1px solid var(--border); font-weight:600 }
+.pop > .pop-head { display:flex; align-items:center; gap:8px; padding:6px 8px 6px 12px; flex:none }
+.pop > .pop-head ~ .pop-head { border-top:1px solid var(--border) }
+.pop-head button { font-weight:400 }
+/* Two lists share the popover's height; each scrolls on its own and the section titles stay put. */
+.pop > .pop-head ~ .list { min-height:56px; flex:0 1 auto }
+.pop > .list { padding:6px 12px; overflow:auto; overscroll-behavior:contain }
+.item { padding:8px 0; border-top:1px solid var(--border); display:grid; gap:4px }
+.item:first-child { border-top:0 }
+.overlay { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:60; display:grid; place-items:center }
+.modal { width:480px; max-width:calc(100vw - 40px); background:var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:0 10px 40px rgba(0,0,0,.4); display:flex; flex-direction:column }
+.modal .mh { padding:14px 16px; border-bottom:1px solid var(--border); font-size:calc(15px * var(--fs)); font-weight:600 }
+.modal .mb { padding:16px; display:grid; gap:12px; height:var(--mb-h,auto) }
+.modal .mf { padding:12px 16px; border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:8px }
+.toast { position:fixed; right:16px; bottom:16px; z-index:70; background:var(--panel); border:1px solid var(--border); border-left:3px solid var(--accent); border-radius:6px; padding:8px 12px; box-shadow:0 4px 14px rgba(0,0,0,.4); max-width:360px; animation:fade .2s ease }
+.toast.fail { border-left-color:var(--fail) } .toast.ok { border-left-color:var(--ok) }
+@keyframes fade { from { opacity:0 } to { opacity:1 } }
+
+/* ---- custom dropdown (the real <select> stays hidden as the source of truth) ---- */
+.dd { display:inline-flex; align-items:center; justify-content:space-between; gap:8px; min-width:120px; background:var(--code-bg); border:1px solid var(--border); padding:5px 8px; font-size:calc(12.5px * var(--fs)); cursor:pointer; width:100% }
+.dd-list { position:fixed; z-index:80; background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 22px rgba(0,0,0,.4); padding:4px; overflow:auto; overscroll-behavior:contain; max-height:260px }
+.dd-opt { padding:5px 8px; border-radius:5px; cursor:pointer } .dd-opt[aria-selected="true"] { color:var(--accent) } .dd-opt.active { background:var(--bg) }
+.dd-filter { margin:2px 2px 6px; width:calc(100% - 4px) }
+
+/* ---- CodeMirror: themed from our tokens ---- */
+.cm-host { border:1px solid var(--border); border-radius:5px; background:var(--code-bg); overflow:hidden }
+.cm-host:focus-within { border-color:var(--accent) }
+.cm-host.invalid { border-color:var(--fail) }
+.cm-editor { font-size:calc(12.5px * var(--fs)); max-height:var(--cm-max,480px) } .cm-editor.cm-focused { outline:none }
+.cm-scroller { font-family:var(--font-mono) !important; overscroll-behavior:contain }
+/* The find box floats over the editor's top-right corner instead of taking a full-width row.
+   The host is its own stacking context so CodeMirror's panel z-index can never climb above a dialog. */
+.cm-host { position:relative; isolation:isolate }
+.cm-panels { background:transparent !important; border:0 !important; height:0; overflow:visible; z-index:5 !important }
+.find { position:absolute; top:40px; right:14px; display:flex; flex-direction:column; gap:2px; padding:3px 4px 3px 4px; background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 4px 14px rgba(0,0,0,.35); max-width:calc(100% - 28px) }
+.find-in { width:150px; min-width:0; border:0; background:transparent; padding:3px 4px; font-size:calc(12.5px * var(--fs)) }
+.find-in:focus-visible { box-shadow:none; border:0 }
+.find:focus-within { border-color:var(--accent) }
+.find-count { color:var(--muted); font-size:calc(11px * var(--fs)); min-width:28px; text-align:right; padding-right:4px }
+.find button.icon { width:26px; height:26px }
+.find .find-case { font:600 calc(11px * var(--fs)) var(--font-mono) }
+.cm-searchMatch { background:color-mix(in srgb, var(--warning) 30%, transparent) !important } .cm-searchMatch-selected { background:color-mix(in srgb, var(--accent) 40%, transparent) !important }
+.cm-tooltip { background:var(--panel) !important; border:1px solid var(--border) !important; color:var(--text) !important }
+
+/* ---- drawer on narrow screens ---- */
+@media (max-width:820px) {
+  .body { grid-template-columns:minmax(0,1fr) }
+  aside.side { position:fixed; left:0; top:48px; bottom:0; width:min(320px, 88vw); z-index:40; transform:translateX(-102%); transition:transform .2s ease; box-shadow:0 10px 40px rgba(0,0,0,.4) }
+  aside.side.open { transform:none }
+  .only-wide { display:none !important }
+  .side-grip { display:none }   /* the panel is a drawer here */
+  .col { --tree-base:18px }   /* the collection row lost its 20px grip, so its caret, and what is inside, moves left by as much */
+}
+@media (min-width:821px) { .only-narrow { display:none !important } }
+@media (prefers-reduced-motion:reduce) { button, .caret, aside.side, .toast { transition:none; animation:none } button:hover, button:active { transform:none } }
+
+/* ---- editor tools: live inside the text area, top right, and give way to the find box while it is open ---- */
+.find-row { display:flex; align-items:center; gap:2px }
+.find-row.hidden { display:none }
+.find-chev, .ed-expand { transition:transform .15s ease }
+.find-chev[aria-expanded="true"] svg { transform:rotate(90deg) }
+.find-chev-gap { width:26px; flex:none }
+.find-act { padding:2px 8px; font-size:calc(11.5px * var(--fs)) }
+.ed-tools { position:absolute; top:5px; right:12px; z-index:4; display:flex; align-items:center; gap:1px; max-width:calc(100% - 24px); overflow-x:auto; padding:2px; border-radius:7px; background:color-mix(in srgb, var(--panel) 88%, transparent); border:1px solid var(--border); scrollbar-width:none }
+.ed-tools::-webkit-scrollbar { display:none }
+
+.ed-btn { height:26px; min-width:26px; padding:0 5px; border:0; background:transparent; color:var(--muted); gap:5px; justify-content:center; flex:none; font-size:calc(11.5px * var(--fs)) }
+@media (hover:hover) { .ed-btn:hover:not(:disabled) { background:var(--bg); color:var(--text); transform:none; filter:none } }
+.ed-btn:active:not(:disabled) { transform:none; background:var(--bg) }
+.ed-lbl { display:none }
+:root[data-editor-labels="1"] .ed-lbl { display:inline }
+.ed-expand svg { transform:rotate(180deg) }
+:root[data-editor-labels="1"] .ed-expand svg { transform:none }
+@media (hover:none) { .ed-btn { height:34px; min-width:34px } }
+.cm-host.ro .edit-only { display:none }
+.ed-status { padding:3px 10px 4px; border-top:1px solid var(--border); background:var(--code-bg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.row.nowrap { flex-wrap:nowrap }
+.ep-head { flex-wrap:wrap; row-gap:4px }
+.ep-head .title { flex:1 1 300px }
+.ep-head .tabs-in { border-bottom:0; flex:none; order:2 }
+.ep-head .tabs-in button { padding:5px 10px }
+.ep-actions { order:3; margin-left:auto }
+.ep-head .tabs-in button { border-bottom:0; border-radius:6px; padding:4px 10px }
+.ep-head .tabs-in button[aria-selected="true"] { background:var(--bg); color:var(--text) }
+.bar { padding:6px 12px; row-gap:4px }
+/* Actions in the collection bar are one family: same height, border and icon+label, so login, logout and details read as siblings */
+.bar button:not(.chip):not(.icon) { height:30px }
+/* Takes the free room up to its own length, so the whole URL shows when it fits; with a zero basis it never forces the bar onto a second row (the page below would jump when the environment changes), and it is shortened with an ellipsis only when the row is full. The full text is in the tooltip. */
+.bar-url { flex:1000 1 0; min-width:0; max-width:max-content }
+@media (max-width:1100px) { .bar-url { display:none } }
+@media (max-width:640px) { .ep-head { padding:6px 10px } .pane { padding:10px 10px 28px } .ep-actions { margin-left:0 } }
+@media (max-width:640px) { header.top { gap:6px; padding:0 8px } .ver, .brand-name { display:none !important }   /* the logo alone: the tabs and the buttons need the room on a phone */ }
+.cm-host .cm-editor { min-height:84px }
+.cm-host.finding { overflow:visible }
+@media (max-width:640px) {
+  .ep-head .title { flex-basis:100%; flex-wrap:nowrap }
+  .ep-head .title > :not(.m):not(h2) { display:none }
+  .ep-head .tabs-in { overflow-x:auto; max-width:100% }
+  .ep-actions { margin-left:auto }
+  .auth-text { display:none }
+}
+@media (max-width:640px) { .bar > .row > .grow { width:104px !important } .bar button.ghost { padding:5px 6px } }
+
+.cm-host.finding .cm-editor { min-height:140px }
+/* Sections of the endpoint page */
+.dsec { border:1px solid var(--border); border-radius:8px; background:var(--panel); min-width:0 }
+.dsec-h { display:flex; align-items:center; gap:8px; padding:4px 8px 4px 4px; min-height:40px }
+.dsec-h h3 { font-size:calc(13.5px * var(--fs)); font-weight:600 }
+.dsec-b { padding:2px 12px 12px; display:grid; gap:10px; min-width:0 }
+.dsec.closed .dsec-b { display:none }
+.dsec-caret svg { transition:transform .15s ease }
+.dsec-caret[aria-expanded="true"] svg { transform:rotate(90deg) }
+.seg .icon { width:30px; height:26px; border-radius:0; color:var(--muted); background:transparent; border:0 }
+.seg .icon[aria-pressed="true"] { background:var(--bg); color:var(--text) }
+.seg .icon + .icon { border-left:1px solid var(--border) }
+
+.env-chip { gap:6px; cursor:pointer }
+@media (hover:hover) { .env-chip:hover { color:var(--text); transform:none; filter:none } }
+/* The editor's tools stay out of the way until the pointer is over the editor. Touch has no hover, so they stay visible there. */
+@media (hover:hover) {
+  .ed-tools { opacity:0; pointer-events:none; transition:opacity .12s ease }
+  .cm-host:hover .ed-tools, .cm-host:focus-within .ed-tools, .cm-host.finding .ed-tools { opacity:1; pointer-events:auto }
+}
+
+/* Response chips share the title row and scroll sideways when there are too many */
+.chip-strip { flex:1; min-width:0; display:flex; align-items:center; gap:2px }
+.chip-scroll { display:flex; gap:6px; overflow-x:auto; flex:0 1 auto; min-width:0; scrollbar-width:none; padding:1px 2px }
+.chip-scroll::-webkit-scrollbar { display:none }
+.chip-scroll > * { flex:none }
+.chip-strip .icon { width:24px; height:24px; flex:none; font-size:calc(15px * var(--fs)) }
+.rchip { padding:0 2px 0 0; gap:0 }
+.rchip[aria-pressed="true"], .chip[aria-pressed="true"] { background:color-mix(in srgb, currentColor 14%, transparent) }
+.chip-label { border:0; background:transparent; color:inherit; line-height:1.2; padding:var(--pill-top) 4px var(--pill-bottom) 9px; min-height:20px; transform:none !important; filter:none !important }
+.chip-x { border:0; background:transparent; color:inherit; opacity:.65; line-height:1.2; padding:var(--pill-top) 6px var(--pill-bottom); min-height:20px; transform:none !important; filter:none !important; font-size:calc(13px * var(--fs)) }
+@media (hover:hover) { .chip-x:hover { opacity:1 } }
+.ed-status { display:flex; align-items:center; gap:10px }
+.ed-status-text { flex:1 }
+.ed-status.ed-status-err { color:var(--fail) }
+.ed-status-extra { display:flex; align-items:center; gap:6px; flex:none; max-width:70%; overflow-x:auto; scrollbar-width:none }
+.ed-status-extra::-webkit-scrollbar { display:none }
+.ed-status .chip { min-height:18px; padding:var(--pill-top) 7px var(--pill-bottom); font-size:calc(11px * var(--fs)) }
+.ed-status button.ghost { padding:1px 6px; font-size:calc(11.5px * var(--fs)) }
+
+/* Copy and Download float at the bottom right of the editor, above the status line, and follow the same hover rule as the tools */
+.ed-float { top:auto; bottom:6px }
+.cm-host:has(.ed-status:not(.hidden)) .ed-float { bottom:36px }
+.tip { position:fixed; z-index:90; max-width:min(520px, calc(100vw - 16px)); background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 22px rgba(0,0,0,.4); padding:10px 12px; display:grid; gap:6px; font-size:calc(12.5px * var(--fs)) }
+.tip.tip-sm { padding:5px 8px; font-size:calc(12px * var(--fs)); max-width:min(320px, calc(100vw - 16px)); pointer-events:none }
+.tip .tip-summary { font-size:calc(13.5px * var(--fs)); font-weight:600 }
+.tip .tip-desc { color:var(--muted); white-space:pre-wrap }
+.st-ok { color:var(--ok) } .st-warn { color:var(--warning) } .st-fail { color:var(--fail) } .st-muted { color:var(--muted) }
+.ed-status .sep { opacity:.5 }
+.ed-status .linkish { padding:0 4px; background:transparent; border:0; color:var(--accent); font-size:calc(11.5px * var(--fs)) }
+/* Text of two fonts (the name and the mono URL) sits on one baseline: centring their boxes leaves the URL visibly higher. */
+.env-line > .dot, .env-line > button { align-self:center }
+/* The smaller text is dropped to the baseline of the bigger title beside it (the section title, the collection name in the bar). */
+.env-line, .bar-url { position:relative; top:.08em }
+.env-line { display:flex; align-items:baseline; gap:8px; min-width:0; flex:1; font-size:calc(12px * var(--fs)) }
+.env-name { font-weight:600; flex:none }
+.cred-row input:disabled { opacity:.6; cursor:default }
+.cred-row > svg { color:var(--muted); flex:none }
+
+.chip-sep { width:1px; height:18px; background:var(--border); margin:0 4px; align-self:center }
+.sync-row { cursor:pointer }
+@media (hover:hover) { .sync-row:hover td { background:var(--bg) } }
+.row-hl td { background:color-mix(in srgb, var(--accent) 16%, transparent) !important }
+.cred-hint { display:inline-flex; align-items:center; gap:4px; flex:none }
+@media (max-width:640px) { .cred-hint { display:none } }
+
+/* ---- settings dialog: tabs on the left, one panel on the right, fixed size ---- */
+.modal .mb:has(.settings) { padding:0; display:block }
+.settings { display:grid; grid-template-columns:150px minmax(0,1fr); height:100% }
+.set-nav { display:grid; align-content:start; gap:2px; padding:10px; border-right:1px solid var(--border) }
+.set-nav button { justify-content:flex-start; border:0; background:transparent; color:var(--muted); transform:none !important; filter:none !important; padding:6px 10px }
+.set-nav button[aria-selected="true"] { background:var(--bg); color:var(--text) }
+.set-panel { padding:14px 16px; min-width:0 }
+.set-body, .env-panel { display:grid; gap:16px; align-content:start }
+.set-row { display:grid; gap:6px; min-width:0 }
+.set-list { display:grid; gap:6px }
+.path-line { direction:rtl; text-align:left }
+.path-btn { justify-content:flex-start; width:100%; padding:4px 8px; border:1px solid var(--border); background:var(--code-bg) }
+.tok-row { display:flex; align-items:center; gap:8px; min-width:0; padding:4px 0; border-bottom:1px solid var(--border) }
+.tok-env { font-weight:600; min-width:80px }
+@media (max-width:640px) {
+  .settings { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
+  .set-nav { grid-auto-flow:column; justify-content:start; border-right:0; border-bottom:1px solid var(--border); overflow-x:auto }
+}
+
+
+.store-chip { padding:3px 12px; cursor:pointer }
+.store-chip[aria-pressed="true"] { background:color-mix(in srgb, currentColor 16%, transparent); box-shadow:0 0 0 1px currentColor }
+button.chip.store-chip.ok { color:var(--ok); border-color:var(--ok) } button.chip.store-chip.warn { color:var(--warning); border-color:var(--warning) } button.chip.store-chip.fail { color:var(--fail); border-color:var(--fail) }
+.cred-row input:disabled { color:var(--text) }
+
+/* Tokens panel: cards, and a three-column grid so environment, state and actions line up across every row */
+.set-card { border:1px solid var(--border); border-radius:8px; padding:12px 14px; display:grid; gap:10px; background:var(--panel); min-width:0 }
+.set-card h4 { font-size:calc(13px * var(--fs)); font-weight:600 }
+.tok-grid { display:grid }
+.tok-row { display:grid; grid-template-columns:minmax(120px,170px) minmax(0,1fr) auto; align-items:center; gap:10px; min-height:38px; padding:2px 0; border-top:1px solid var(--border) }
+.tok-row:first-child { border-top:0 }
+.tok-env { display:flex; align-items:center; gap:8px; min-width:0; font-weight:600 }
+.tok-state { display:flex; align-items:center; gap:8px; min-width:0; font-size:calc(12px * var(--fs)); color:var(--muted) }
+/* Two fixed slots, so Paste token and Log out sit in the same place on every row */
+.tok-act { display:grid; grid-template-columns:112px 76px; gap:6px; justify-content:end; justify-items:stretch }
+@media (max-width:640px) { .tok-row { grid-template-columns:minmax(0,1fr) auto } .tok-state { grid-column:1 / -1; order:3 } .tok-act { min-width:0 } }
+
+.cred-val { position:relative; flex:1; min-width:0 }
+.cred-val input { padding-right:34px; text-overflow:ellipsis }
+/* Centred with margins, not a transform: the shared hover style rewrites transform and made the button jump */
+button.icon.cred-copy { position:absolute; right:3px; top:50%; margin-top:-13px; transform:none !important; width:26px; height:26px }
+@media (max-width:1000px) { .auth-text { display:none } }
+/* Header rows: a name box beside a value. On a phone the 220px name box left the value about 50px, so the row wraps and each takes a full line. */
+.hdr-name { max-width:220px }
+@media (max-width:640px) {
+  .hdr-row { flex-wrap:wrap }
+  .hdr-row > .hdr-name { max-width:none; flex:1 1 100% }
+  .cred-val { flex:1 1 0; min-width:140px }
+}
+
+/* Theme choice in Settings: a swatch of the surface, accent and success colours beside the name. */
+.skin-opt { display:inline-flex; align-items:center; gap:8px; padding:6px 12px }
+.skin-sw { display:inline-flex; gap:3px }
+/* The swatches show each theme's own colours (surface, accent, success), so they are fixed here beside the theme tokens, not taken from the active theme. */
+.sw-matcha i:nth-child(1) { background:#232820 } .sw-matcha i:nth-child(2) { background:#8fb35a } .sw-matcha i:nth-child(3) { background:#4fbfa6 }
+.sw-ocean i:nth-child(1) { background:#1a2733 } .sw-ocean i:nth-child(2) { background:#2578ba } .sw-ocean i:nth-child(3) { background:#4caf7d }
+.sw-honey i:nth-child(1) { background:#26201a } .sw-honey i:nth-child(2) { background:#f2b134 } .sw-honey i:nth-child(3) { background:#6cc070 }
+.sw-mono i:nth-child(1) { background:#161616 } .sw-mono i:nth-child(2) { background:#f2f2f2 } .sw-mono i:nth-child(3) { background:#c4c4c4 }
+.sw-neon i:nth-child(1) { background:#150f2b } .sw-neon i:nth-child(2) { background:#ff2bd6 } .sw-neon i:nth-child(3) { background:#00ff85 }
+.skin-sw i { width:10px; height:10px; border-radius:50%; border:1px solid var(--border) }
+
+/* Accent picker (Settings, Appearance, Neon only): round swatches, a hex box and a preview of the current colour. */
+.acc-grid { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.acc-sw { width:28px; height:28px; border-radius:50%; border:2px solid transparent; padding:0; position:relative; box-shadow:0 0 0 1px var(--border) inset }
+.acc-sw[aria-pressed="true"] { border-color:var(--text); box-shadow:0 0 0 2px var(--panel) inset }
+.acc-hex { width:104px; font-family:var(--font-mono) }
+.acc-hex.invalid { border-color:var(--fail) }
+
+/* Sliders (Settings, Appearance): own track and thumb, never the OS control. The value is written next to each one. */
+.rng-row { display:flex; align-items:center; gap:10px }
+.rng-val { width:44px; text-align:right; font-family:var(--font-mono); font-size:calc(11.5px * var(--fs)); color:var(--muted) }
+input[type="range"].rng { appearance:none; -webkit-appearance:none; flex:1; min-width:0; height:20px; background:transparent; padding:0; border:0; cursor:pointer }
+input[type="range"].rng::-webkit-slider-runnable-track { height:4px; border-radius:2px; background:var(--border) }
+input[type="range"].rng::-moz-range-track { height:4px; border-radius:2px; background:var(--border) }
+input[type="range"].rng::-webkit-slider-thumb { -webkit-appearance:none; width:14px; height:14px; margin-top:-5px; border-radius:50%; border:2px solid var(--accent); background:var(--panel) }
+input[type="range"].rng::-moz-range-thumb { width:10px; height:10px; border-radius:50%; border:2px solid var(--accent); background:var(--panel) }
+input[type="range"].rng:focus-visible { outline:none; box-shadow:none }
+input[type="range"].rng:focus-visible::-webkit-slider-thumb { box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent) }
+input[type="range"].rng:focus-visible::-moz-range-thumb { box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent) }
+.acc-def { padding:4px 10px; height:28px }
+
+/* ---------- Watch: the panel, its menu and the tools drawn over a JSON editor ---------- */
+.body.watch-docked { grid-template-columns:var(--side-col) minmax(0,1fr) 380px }
+.wp-handle { position:fixed; right:0; top:150px; z-index:30; width:30px; padding:10px 0; display:flex; flex-direction:column; align-items:center; gap:8px; border-radius:8px 0 0 8px; border-right:0; background:var(--panel); color:var(--muted) }
+.wp-handle .ic { width:15px; height:15px }
+.wp-count { font:600 calc(10px * var(--fs)) var(--font-mono); background:var(--accent); color:var(--on-accent); border-radius:8px; min-width:16px; height:16px; display:grid; place-items:center; padding:0 4px }
+.wp { display:none; position:fixed; right:0; top:48px; bottom:0; width:380px; max-width:92vw; z-index:35; flex-direction:column; background:var(--panel); border-left:1px solid var(--border); box-shadow:0 6px 22px rgba(0,0,0,.4); min-height:0 }
+.wp.on { display:flex }
+.wp.docked { position:static; z-index:auto; box-shadow:none; width:auto; max-width:none }
+.wp-head { box-sizing:border-box; min-height:47px; display:flex; align-items:center; gap:2px; padding:8px 4px 8px 10px;   /* every left edge in the panel (title, filter, section labels, table border) is at 10px */
+  border-bottom:1px solid var(--border) }
+.wp-head b { font-size:calc(14px * var(--fs)) }
+.wp-filter { display:flex; gap:6px; flex-wrap:wrap; padding:8px 10px 0 }
+/* production reads as a warning by its text only; a coloured border always means selected, so the chosen environment is never in doubt */
+.wp-chip { cursor:pointer; min-height:20px; padding:0 8px }
+.wp-chip.prod { color:var(--fail) }
+.wp-chip[aria-pressed="true"] { border-color:var(--accent) }
+.wp-body { flex:1; min-height:0; overflow:auto; padding:4px 10px 14px; overscroll-behavior:contain; touch-action:pan-y }
+.wp-gl { display:flex; justify-content:space-between; margin:12px 0 6px; font-size:calc(11px * var(--fs)); letter-spacing:.03em; text-transform:uppercase; color:var(--muted) }
+.wp-tbl { border:1px solid var(--border); background:var(--code-bg); padding:0 6px }
+.wp-row { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:4px; align-items:center; padding:3px 0 4px; border-bottom:1px solid var(--border) }
+.wp-row:last-child { border-bottom:0 }
+.wp-row.can { cursor:pointer }
+/* An item that fits nothing in the JSON on screen is greyed out as a whole; Use is disabled but the ... menu stays fully usable. */
+.wp-row:not(.can) .wp-par, .wp-row:not(.can) .wp-l2 { opacity:.45 }
+/* The environment mark: a 0.6px coloured left border laid on the table's own border (the table has a 1px border and 6px padding). */
+.wp-row::before { content:""; position:absolute; box-sizing:border-box; left:-7px; top:0; bottom:1px; width:0; border-left:.6px solid var(--ec,var(--muted)) }
+.wp-row:last-child::before { bottom:0 }
+.wp-par { font:calc(12px * var(--fs)) var(--font-mono); color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; direction:rtl; text-align:left }
+.wp-par bdi { direction:ltr; unicode-bidi:isolate }
+.wp-acts { display:grid; grid-template-columns:40px 24px; align-items:center; justify-items:center; width:64px }
+.wp-l2 { grid-column:1 / -1; display:flex; gap:10px; align-items:baseline; min-width:0; padding-right:4px }
+.wp-kv { display:flex; gap:0; min-width:0; flex:1; font:calc(12px * var(--fs)) var(--font-mono); align-items:baseline }
+.wp-kv b { color:var(--text); font-weight:600; flex:none }
+.wp-eq { color:var(--muted); white-space:pre; flex:none }
+.wp-val { color:var(--syn-num); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+.wp-val.str { color:var(--syn-str) } .wp-val.none { color:var(--muted); font-family:var(--font-ui) }
+.wp-msg { font-size:calc(11px * var(--fs)); color:var(--warning); white-space:nowrap; flex:none; display:inline-flex; gap:3px; align-items:center; max-width:60% ; overflow:hidden; text-overflow:ellipsis }
+.wp-msg .ic { width:12px; height:12px }
+.wp-empty { color:var(--muted); padding:10px 4px; font-size:calc(12px * var(--fs)) }
+.wp-use, .ed-sug-use { font-size:calc(11px * var(--fs)); line-height:1; padding:0; height:18px; border-radius:4px; background:transparent; flex:none }
+.wp-use { width:36px; display:inline-grid; place-items:center; margin:0 2px }
+.ed-sug-use { padding:0 6px; height:16px }
+.wp-use:disabled { opacity:.4; color:var(--muted) }
+.wp-more { appearance:none; background:transparent; border:1px solid transparent; color:var(--muted); width:24px; height:24px; padding:0; border-radius:5px; display:grid; place-items:center }
+.wp-more:hover, .wp-more[aria-expanded="true"] { background:var(--code-bg); color:var(--text) }
+.wp-more .ic { width:14px; height:14px }
+@media (max-width:1199px) { .body.watch-docked { grid-template-columns:var(--side-col) minmax(0,1fr) } .wp.docked { position:fixed; right:0; top:48px; bottom:0; width:380px; max-width:92vw; z-index:35; box-shadow:0 6px 22px rgba(0,0,0,.4) } .wp-dock { display:none } }
+@media (prefers-reduced-motion:reduce) { .wp-handle, .wp-use, .wp-more { transition:none } }
+
+/* the action menu (popmenu.js) */
+.pm { position:fixed; z-index:60; min-width:170px; background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 22px rgba(0,0,0,.4); padding:4px }
+.pm-item { display:flex; width:100%; text-align:left; border:0; background:transparent; border-radius:5px; padding:6px 10px; font-size:calc(12.5px * var(--fs)); transform:none !important; filter:none !important }
+.pm-item:hover, .pm-item:focus-visible { background:var(--code-bg); box-shadow:none }
+.pm-item.danger { color:var(--fail) }
+.pm-sep { height:1px; background:var(--border); margin:4px 2px }
+
+/* over a JSON editor: the eye, the suggestion and the ring that marks where a value went */
+.ed-overlay { position:absolute; inset:0; pointer-events:none; z-index:3; overflow:hidden }
+.ed-wx { position:absolute; display:flex; align-items:center; gap:6px; pointer-events:auto; white-space:nowrap }
+.ed-eye { appearance:none; background:transparent; border:0; color:var(--muted); width:22px; height:20px; padding:0; border-radius:4px; display:grid; place-items:center; cursor:pointer }
+.ed-eye .ic { width:14px; height:14px }
+.ed-eye:hover { color:var(--text); background:var(--panel) }
+.ed-eye[aria-pressed="true"] { color:var(--accent) }
+.ed-sug { display:inline-flex; align-items:center; gap:6px; border:1px dashed var(--accent); border-radius:5px; padding:0 4px 0 8px; height:20px; font:calc(11.5px * var(--fs)) var(--font-ui); color:var(--text); background:var(--code-bg) }
+.ed-sug-val { color:var(--accent); font-weight:600; font-size:calc(12px * var(--fs)) }
+.ed-sug-from { color:var(--muted) }
+.ed-sug kbd { font:calc(10px * var(--fs)) var(--font-mono); color:var(--muted); border:1px solid var(--border); border-radius:3px; padding:0 4px }
+.ed-flash { position:absolute; left:0; right:0; box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent); border-radius:3px; animation:ed-flash-out 1.5s ease forwards }
+@keyframes ed-flash-out { 0%, 80% { opacity:1 } 100% { opacity:0 } }
+@media (prefers-reduced-motion:reduce) { .ed-flash { animation:none } }
+@media (max-width:820px) { .body.watch-docked { grid-template-columns:minmax(0,1fr) } }
+
+/* Watch panel sections: one open at a time, the header is a full-width button so the whole line is the target (no hover-only path). */
+.wp-sec { border-bottom:1px solid var(--border) }
+.wp-sec:last-child { border-bottom:0 }
+.wp-sec-h { display:flex; align-items:center; gap:4px; padding:2px 0 }
+.wp-sec-t { appearance:none; flex:1; display:flex; align-items:center; gap:6px; min-height:30px; padding:0 2px; background:transparent; border:0; color:var(--text); font:inherit; text-align:left; cursor:pointer; border-radius:5px }
+.wp-sec-t:focus-visible { outline:1px solid var(--accent) }
+.wp-sec-t b { font-size:calc(13px * var(--fs)); font-weight:600 }
+.wp-n { color:var(--muted); font-size:calc(11px * var(--fs)) }
+.wp-caret { display:inline-grid; place-items:center; color:var(--muted); transition:transform .15s ease }
+.wp-sec.open .wp-caret { transform:rotate(90deg) }
+.wp-sec-b { padding:0 0 8px }
+.wp-sec-b .wp-filter { padding:0 0 8px }
+.wp-add { flex:none }
+@media (prefers-reduced-motion:reduce) { .wp-caret { transition:none } }
+/* A hint inside a field label is a sentence, not a caption: undo the uppercase the label's own span gets. */
+label.field > span.hint { text-transform:none; letter-spacing:0 }
+.wp-sec-x { display:inline-flex; gap:2px }
+
+/* Form body (multipart, urlencoded): one row per schema field. A fixed label column keeps the inputs aligned however long the names are. */
+.fbody { padding:10px 12px; display:grid; gap:8px }
+.fb-head { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.fb-row { display:grid; grid-template-columns:minmax(120px, 200px) minmax(0, 1fr); gap:10px; align-items:center }
+.fb-label { display:grid; gap:1px; min-width:0 }
+.fb-name { font-size:calc(13px * var(--fs)); font-weight:600; overflow-wrap:anywhere }
+.fb-req { margin-left:6px; font-size:calc(10px * var(--fs)); font-weight:400; letter-spacing:.03em; text-transform:uppercase; color:var(--muted) }
+.fb-type { font-size:calc(11px * var(--fs)); color:var(--muted) }
+.fb-check { display:flex; align-items:center; min-height:28px }
+@media (max-width:560px) { .fb-row { grid-template-columns:minmax(0, 1fr); gap:4px } }
+
+/* Folder rows inside a collection. Same rhythm as the collection head, quieter: smaller and muted. The tools are hover-revealed on a mouse and always shown on touch. */
+.fold { display:flex; align-items:center; gap:4px; padding:2px 0 2px 4px; border-radius:6px; color:var(--muted) }
+@media (hover:hover) { .fold:hover { background:var(--bg) } }
+.fold .name { cursor:pointer; flex:1; min-width:0; font-size:calc(12.5px * var(--fs)); color:var(--text) }
+.fold .tools { display:flex; opacity:0; transition:opacity .12s ease }
+.fold:hover .tools, .fold:focus-within .tools { opacity:1 }
+@media (hover:none) { .fold .tools { opacity:1 } }
+
+/* Every row ends in the same two columns: .ind (a count, a key or a status dot, centred) and .act (the pin on an endpoint, the "..." on a folder, a spacer on a collection).
+   Widths are fixed, so nothing shifts when a count appears or a tool is revealed; the name takes what is left. Tools that only invite an action (.hover-only, .act)
+   keep their space and fade in (opacity, never display:none), and stay visible on touch. A count shows state, so it never hides on hover. */
+.ind { flex:none; width:26px; display:inline-flex; align-items:center; justify-content:center }
+.act, .act-spacer { flex:none; width:24px; height:24px; margin-right:2px }
+.ep-wrap { display:flex; align-items:center; gap:4px; position:relative }   /* the same 4px gap as .fold and .col-head, so the indicator column lands on the same x */
+.ep-wrap .ep { flex:1; min-width:0; width:auto }
+/* A hover-only tool floats over the end of the name from a zero-width anchor, so showing it never narrows the name or moves a column. */
+.ovl { flex:none; position:relative; width:0; margin-left:-4px; height:24px }
+.ovl > button { position:absolute; right:0; top:0; width:24px; height:24px; opacity:0; transition:opacity .12s ease; background:var(--bg) }
+.fold:hover .ovl > button, .col-head:hover .ovl > button, .ovl > button:focus-visible { opacity:1 }
+button.icon.act { width:24px; min-width:24px; height:24px; min-height:24px; opacity:0; transition:opacity .12s ease; padding:0 }
+.ep .ind { margin-left:auto }   /* the button holds the name and the indicator column; this pushes the column to the right end */
+.ep-wrap:hover .act, .fold:hover .act, .col-head:hover .act, .act:focus-visible, .act[aria-pressed="true"], .act[aria-expanded="true"] { opacity:1 }
+@media (hover:none) { button.icon.act { opacity:1 } .hover-only { display:none !important } }
+.pin-label { display:flex; align-items:center; gap:6px; padding:6px 8px 2px calc(var(--tree-base) + 6px); font-size:calc(10px * var(--fs)); letter-spacing:.03em; text-transform:uppercase; color:var(--muted) }
+.pin-label .ic { width:12px; height:12px }
+.pin-sep { height:1px; background:var(--border); margin:4px 8px 6px calc(var(--tree-base) + 6px) }
+.empty-col { padding:4px 8px 4px calc(var(--tree-base) + 26px) }
+
+/* Dragging an endpoint onto a folder or a collection name: the target gets a dashed accent outline and a light wash. */
+.drop-into { background:color-mix(in srgb, var(--accent) 16%, transparent) !important; outline:1px dashed var(--accent); outline-offset:-1px }
+.ep-wrap.dragging { opacity:.5 }
+.col-head .dot { flex:none }

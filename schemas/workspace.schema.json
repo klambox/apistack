@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:apistack:schema:workspace:1",
+  "title": "Workspace",
+  "description": "apistack.yaml at the root of a workspace.",
+  "type": "object",
+  "required": ["schema_version", "name", "environments"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "approvals": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How a human may approve an agent's run.",
+      "properties": {
+        "chat": { "type": "boolean", "description": "true (the default) lets the person approve or deny in the dialog their own MCP client shows in the chat; false makes every approval wait for the web UI. Either way the answer is the person's, never the agent's, and it is recorded with where it was given." }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Size thresholds that raise a warning, never an error.",
+      "properties": {
+        "endpoint_file_kb": { "type": "number", "minimum": 1, "description": "Warn when one endpoint file is bigger than this. Default 30." },
+        "workspace_kb": { "type": "number", "minimum": 1, "description": "Warn when all endpoint files together are bigger than this. Default 400." },
+        "response_chars": { "type": "integer", "minimum": 1000, "description": "How much of a response is kept in a run record and shown to an agent. Longer ones are cut there; contract checks and schema learning still see all of it. The person who ran it can copy or download the whole masked response. Default 20000." }
+      }
+    },
+    "environments": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$", "description": "Stable key for credentials. Defaults to the name in lowercase. Never changes when the name does." },
+          "name": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Label shown in the UI. Any text." },
+          "color": { "enum": ["blue", "teal", "green", "orange", "red", "purple", "pink", "grey"] },
+          "url": { "type": "string", "description": "Base URL for this environment, for example https://api.example.test. A collection adds its own base_path." },
+          "hidden": { "type": "boolean", "default": false, "description": "Hide it in the UI. Nothing is deleted." },
+          "production": { "type": "boolean", "default": false, "description": "true means every agent run needs human approval, whatever the endpoint says." },
+          "variables": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Non-secret values only." }
+        }
+      }
+    }
+  }
+}
