@@ -7,6 +7,7 @@ import { Approvals } from "./service/approvals.js";
 import { Auth } from "./service/auth.js";
 import { DocsEditing } from "./service/docs.js";
 import { Collections } from "./service/collections.js";
+import { Feedback } from "./service/feedback.js";
 import type { AuditLog } from "./audit.js";
 import type { ServiceOptions } from "./service/shared.js";
 
@@ -32,8 +33,9 @@ export class Service {
     const auth = new Auth(core);
     const docs = new DocsEditing(core);
     const collections = new Collections(core, auth);
+    const feedback = new Feedback(core);
     this.audit = core.audit;
-    this.parts = { core, reading, inbox, learning, runs, approvals, auth, docs, collections };
+    this.parts = { core, reading, inbox, learning, runs, approvals, auth, docs, collections, feedback };
   }
 
   ws(...a: Parameters<Core["ws"]>): ReturnType<Core["ws"]> { return this.parts.core.ws(...a); }
@@ -80,6 +82,9 @@ export class Service {
   uiCollections(...a: Parameters<Collections["uiCollections"]>): ReturnType<Collections["uiCollections"]> { return this.parts.collections.uiCollections(...a); }
   lastRun(...a: Parameters<Runs["lastRun"]>): ReturnType<Runs["lastRun"]> { return this.parts.runs.lastRun(...a); }
   latestHumanRun(...a: Parameters<Runs["latestHumanRun"]>): ReturnType<Runs["latestHumanRun"]> { return this.parts.runs.latestHumanRun(...a); }
+  feedbackNotes(...a: Parameters<Feedback["feedbackNotes"]>): ReturnType<Feedback["feedbackNotes"]> { return this.parts.feedback.feedbackNotes(...a); }
+  writeFeedback(...a: Parameters<Feedback["writeFeedback"]>): ReturnType<Feedback["writeFeedback"]> { return this.parts.feedback.writeFeedback(...a); }
+  humanDeleteFeedback(...a: Parameters<Feedback["humanDeleteFeedback"]>): ReturnType<Feedback["humanDeleteFeedback"]> { return this.parts.feedback.humanDeleteFeedback(...a); }
   knows(...a: Parameters<Learning["knows"]>): ReturnType<Learning["knows"]> { return this.parts.learning.knows(...a); }
   validatePart(...a: Parameters<Learning["validatePart"]>): ReturnType<Learning["validatePart"]> { return this.parts.learning.validatePart(...a); }
   readObserved(...a: Parameters<Learning["readObserved"]>): ReturnType<Learning["readObserved"]> { return this.parts.learning.readObserved(...a); }

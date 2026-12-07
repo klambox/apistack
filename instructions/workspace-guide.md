@@ -19,9 +19,22 @@ A workspace is a folder of plain files that documents an API and how to test it.
     flows/<id>.yaml                     ordered steps that call endpoints (tests, data set-up)
     inbox/<id>.yaml                     requests between the human and you
     .apistack-version.json              last tool version that opened the workspace; written by the server, leave it
+    feedback/<name>.md                  notes about apistack itself, for the human to send to its maintainers
     sources/                            raw material you were given (OpenAPI files, notes)
 
 The files are checked against JSON Schemas. Print one with `apistack schema <workspace|collection|endpoint|flow|auth-profile|inbox-item>` and read it before writing a file of that kind. Never guess a field name.
+
+## Feedback about apistack
+
+This is for problems and ideas about the tool, not about the API you document (those go in the inbox).
+
+- Write only when the human asks, or after they agree to your suggestion. One topic per file.
+- Use the `write_feedback` MCP tool (title, kind: bug, idea or question, Markdown body). It records the tool version, operating system and time itself.
+- Without MCP, write `feedback/<YYYYMMDD-HHMMSS>-<short-name>.md` starting with a front matter block: `---`, `title:`, `kind:`, `created_at:` (ISO 8601), `---`.
+- Body sections: `## What I did`, `## Expected`, `## What happened`, `## How to reproduce`.
+- The human copies these and sends them outside. Never include credentials, real host names, personal or business data or real response bodies; use placeholders such as `<env:dev>` and made-up values. The tool masks what it recognises, but it cannot recognise everything.
+
+The human reads, copies and deletes them in Help, Feedback.
 
 ## Environments and URLs
 

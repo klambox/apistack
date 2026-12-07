@@ -107,6 +107,16 @@ mcp.registerTool("list_flows", { description: "List flows.", inputSchema: {} }, 
 mcp.registerTool("list_variables", { description: "Named values the human keeps for filling payloads (an order id, a customer id, a GUID). Read only. A dynamic one (GUID, random string, random number, timestamp) shows a fresh sample on every read.", inputSchema: { env: z.string().optional() } }, (a) => wrap(() => call("GET", "/api/agent/variables" + qs({ env: a.env }))));
 mcp.registerTool("auth_status", { description: "Which auth profiles are logged in. Shows status only, never a credential.", inputSchema: {} }, () => wrap(() => call("GET", "/api/agent/auth-status")));
 mcp.registerTool("inbox_list", { description: "Items the human left for you (notices and requests). Call at the start and end of every session.", inputSchema: { include_closed: z.boolean().optional() } }, (a) => wrap(() => call("GET", "/api/agent/inbox" + qs({ all: a.include_closed ? "1" : undefined }))).then(reminded));
+mcp.registerTool(
+  "write_feedback",
+  {
+    description:
+      "Save a note about apistack itself (a bug, an idea, a question) for the person to send to its maintainers. Only when the person asks, or after they agree to your suggestion. " +
+      "Markdown body with: What I did, Expected, What happened, How to reproduce. No credentials, real host names, personal or business data: use placeholders.",
+    inputSchema: { title: z.string().min(1).max(150), kind: z.enum(["bug", "idea", "question"]), body: z.string().min(1).max(20000) },
+  },
+  (a) => wrap(() => call("POST", "/api/agent/feedback", a)),
+);
 mcp.registerTool("release_notes", { description: "What changed in apistack and what you have to do about it. `since` is the last version you know.", inputSchema: { since: z.string().regex(/^\d+\.\d+\.\d+$/).optional() } }, (a) => wrap(() => call("GET", "/api/agent/releases" + qs({ since: a.since }))));
 mcp.registerTool(
   "inbox_resolve",

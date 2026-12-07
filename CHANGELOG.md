@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0
+
+- Feedback about the tool: your AI writes it as Markdown in the workspace's `feedback/` folder (`write_feedback` MCP tool), when you ask.
+- Help has a Feedback tab: read each note, copy one or all with the tool, operating system and Node versions, delete (to `.trash/`). Stored logins and environment addresses are masked; read it before you send it.
+
 ## 0.13.0
 
 - When the server opens a workspace with a newer version, one "tool updated" item is left in the inbox with the notes and what the AI has to do. The managed block of AGENTS.md is refreshed.

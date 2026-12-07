@@ -47,7 +47,7 @@ apistack info | collections | endpoints | get <collection>/<id> | search <words>
 
 `APISTACK_WORKSPACE` can replace the folder argument everywhere.
 
-A **workspace** is a folder with an `apistack.yaml`, `collections/`, `flows/` and `inbox/`. It is your data: keep it in its own repository, outside this one (the tool refuses a folder inside it). Keep `.apistack-version.json` with the workspace (it records the last version, so an update is announced once). Add `.apistack-server.json`, `audit.log`, `runs/`, `approvals/`, `observed/`, `.trash/` and `*.tmp` to that repository's `.gitignore`; they are runtime files.
+A **workspace** is a folder with an `apistack.yaml`, `collections/`, `flows/` and `inbox/`. It is your data: keep it in its own repository, outside this one (the tool refuses a folder inside it). `feedback/` holds notes about the tool that your AI writes when you ask; ignore it too if they should not be committed. Keep `.apistack-version.json` with the workspace (it records the last version, so an update is announced once). Add `.apistack-server.json`, `audit.log`, `runs/`, `approvals/`, `observed/`, `.trash/` and `*.tmp` to that repository's `.gitignore`; they are runtime files.
 
 `samples/petstore-workspace` is a small public workspace to read or point the tool at.
 

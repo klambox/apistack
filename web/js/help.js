@@ -1,8 +1,9 @@
 import { el, api, icon, store } from "./dom.js";
 import { openModal } from "./modal.js";
 import { inline } from "./markdown.js";
+import { feedbackPanel } from "./feedback.js";
 
-const TABS = [["about", "About"], ["guide", "Guide"]];
+const TABS = [["about", "About"], ["guide", "Guide"], ["feedback", "Feedback"]];
 
 /** One dialog, the same size as Settings, with a tab per topic. The tab last open is remembered. */
 export function openHelp(tab = store.get("helpTab", "about")) {
@@ -14,7 +15,7 @@ export function openHelp(tab = store.get("helpTab", "about")) {
     nav.replaceChildren(...TABS.map(([t, label]) => el("button", { type: "button", role: "tab", "aria-selected": String(t === id), onclick: () => show(t) }, label)));
     panel.replaceChildren(el("div", { class: "hint" }, "Loading…"));
     let node;
-    try { node = id === "guide" ? guidePanel() : await aboutPanel(); }
+    try { node = id === "guide" ? guidePanel() : id === "feedback" ? await feedbackPanel() : await aboutPanel(); }
     catch (e) { node = el("div", { class: "hint" }, e.message); }
     if (current === id) panel.replaceChildren(node);
   };
@@ -40,6 +41,7 @@ const GUIDE = [
   ["Environments and login", ["Environments are yours to edit in Settings: name, colour, URL, and whether it is production.", "Log in per environment. Credentials stay in your keychain or token store; your AI never sees them."]],
   ["Watch and variables", ["Press the eye beside a response value to watch it. The Watch panel on the right edge keeps the latest value.", "Add your own values with Add variable. An empty field offers a matching value; press Use to take it."]],
   ["Work with your AI", ["Run apistack init, or apistack agents, so the workspace has an AGENTS.md that tells the AI how to work. Connect it over MCP if it can.", "Leave requests in the inbox. Destructive and production runs, and endpoints marked for it, wait for your approval."]],
+  ["Feedback about the tool", ["Ask your AI to write feedback about a problem or an idea with apistack itself. Each note appears under Feedback.", "Read it, then Copy it and send it to whoever maintains your copy of the tool. Nothing is sent for you."]],
   ["After an update", ["The first time a newer version opens a workspace, a tool updated item is left in the inbox, so your AI learns what changed and what to do."]],
 ];
 

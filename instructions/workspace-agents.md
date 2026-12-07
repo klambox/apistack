@@ -27,6 +27,10 @@ This folder is an apistack workspace: API documentation and tests as plain files
 - `request_run` input has `path_params`, `query`, `headers` and `body`: the request body goes under `body`, and any other key is refused. A long response is cut in the record you read (`truncated`, `size`); the human can copy the whole one from the UI. Renaming a collection is `apistack collection rename <old> <new>`, run by the human with the server stopped.
 - Do not shorten a schema to make it fit unless the human agrees; if you do, say so in `notes` and set `provenance.confidence: low`.
 
+## Feedback about apistack itself
+
+When the person asks you to report a problem or an idea about the tool (or agrees after you suggest it), write one note per topic with `write_feedback`; without that tool, write `feedback/<YYYYMMDD-HHMMSS>-<short-name>.md`. `apistack guide` has the format. The person reads it and sends it, so put no credentials, real host names, personal or business data in it.
+
 ## Rules that never bend
 
 - Never log in, never ask for or handle a username, password, token or key. The human logs in in the web UI.
@@ -37,5 +41,5 @@ This folder is an apistack workspace: API documentation and tests as plain files
 
 ## Connect as an MCP server (optional)
 
-If your AI tool can start a local MCP server, register `npx -y klambox apistack mcp` with the environment variable `APISTACK_WORKSPACE` set to this folder's absolute path. The human starts the UI with `apistack serve` (the MCP server talks to it). Tools: `workspace_info`, `search_endpoints`, `get_endpoint`, `inbox_list`, `inbox_resolve`, `request_run`, `get_approval`, `get_run_result`, `list_variables`, `release_notes`, `get_guide`.
+If your AI tool can start a local MCP server, register `npx -y klambox apistack mcp` with the environment variable `APISTACK_WORKSPACE` set to this folder's absolute path. The human starts the UI with `apistack serve` (the MCP server talks to it). Tools: `workspace_info`, `search_endpoints`, `get_endpoint`, `inbox_list`, `inbox_resolve`, `request_run`, `get_approval`, `get_run_result`, `list_variables`, `release_notes`, `write_feedback`, `get_guide`.
 <!-- apistack:end -->

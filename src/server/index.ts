@@ -20,6 +20,7 @@ import { resolve as resolvePath } from "node:path";
 import { writeAtomic } from "../core/atomic.js";
 import { announceUpdate, writeMarker, UPDATE_TYPE } from "../core/update-notice.js";
 import { releases, releasesSince } from "../core/releases.js";
+import { systemInfo } from "../core/service/feedback.js";
 
 // One vault and one switchable store for the whole process, so an unlocked vault stays unlocked when another workspace is opened.
 let vault: VaultSecretStore | null = null;
@@ -68,7 +69,7 @@ export interface ServerOptions {
 
 /** Read once at start, so it names the code that is running, not what an update has put on disk since. */
 const VERSION: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
-const AGENT_PATHS = new Set(["/api/workspace", "/api/agent/info", "/api/agent/endpoints", "/api/agent/endpoint", "/api/agent/search", "/api/agent/flows", "/api/agent/inbox", "/api/agent/auth-status", "/api/agent/approval", "/api/agent/run", "/api/agent/observed", "/api/agent/inbox/resolve", "/api/agent/variables", "/api/agent/releases"]);
+const AGENT_PATHS = new Set(["/api/workspace", "/api/agent/info", "/api/agent/endpoints", "/api/agent/endpoint", "/api/agent/search", "/api/agent/flows", "/api/agent/inbox", "/api/agent/auth-status", "/api/agent/approval", "/api/agent/run", "/api/agent/observed", "/api/agent/inbox/resolve", "/api/agent/variables", "/api/agent/releases", "/api/agent/feedback"]);
 
 class HttpError extends Error { constructor(public code: number, msg: string) { super(msg); } }
 
@@ -180,6 +181,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             const update = service.inboxList().find((x) => x.type === UPDATE_TYPE)?.payload as { from?: string; to?: string } | undefined;
             return send(200, { ...i, inbox: i.inbox_waiting, version: VERSION, ...(update ? { tool_update: { from: update.from, to: update.to } } : {}) });
           }
+          case "POST /api/agent/feedback": { const b = await readJson(req); return send(200, await service.writeFeedback(b)); }
           case "GET /api/agent/releases": return send(200, releasesSince(q("since") || undefined));
           case "GET /api/agent/endpoints": return send(200, service.listEndpoints(q("collection") || undefined));
           case "GET /api/agent/endpoint": { const e = service.getEndpoint(q("collection"), q("id")); return e ? send(200, { card: e.card, endpoint: e.endpoint }) : send(404, { error: "not found" }); }
@@ -280,6 +282,12 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "POST /api/ui/logout": { const b = await readJson(req); await service.humanLogout(str(b.collection, "collection"), str(b.profile, "profile"), str(b.env, "env")); return send(200, { ok: true }); }
 
           // ---- docs ----
+          case "GET /api/ui/feedback": return send(200, { ...(await service.feedbackNotes()), system: systemInfo() });
+          case "POST /api/ui/feedback/delete": {
+            const b = await readJson(req);
+            if (!Array.isArray(b.ids) || !b.ids.every((x) => typeof x === "string")) throw new HttpError(400, "ids must be a list");
+            return send(200, service.humanDeleteFeedback(b.ids as string[]));
+          }
           case "GET /api/ui/about": {
             const p = JSON.parse(readFileSync(join(ENGINE_ROOT, "package.json"), "utf8")) as { version: string; description: string; author?: string; license?: string };
             return send(200, { name: "apistack", version: p.version, description: p.description, author: p.author, license: p.license, source: "https://github.com/klambox/apistack", latest: releases()[0] });

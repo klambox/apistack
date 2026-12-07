@@ -1,6 +1,15 @@
 # What each version changed, newest first. One source for the About page, `apistack release-notes`, the MCP tool and the
 # "tool updated" item an agent finds in its inbox. A version without an entry fails the tests.
 # agent_actions: what an AI working in a workspace has to do or check. Leave it out when there is nothing.
+- version: 0.14.0
+  date: "2026-12-07"
+  summary: Feedback about the tool, written by your AI and sent by you.
+  breaking: false
+  changes:
+    - New `write_feedback` MCP tool; notes are Markdown files in the workspace's `feedback/` folder.
+    - Help has a Feedback tab to read, copy and delete them. Stored logins and environment addresses are masked.
+  agent_actions:
+    - When the human asks you to report a problem or idea about apistack, use `write_feedback` (or write the file) as the guide describes. Do not write feedback unasked.
 - version: 0.13.0
   date: "2026-12-07"
   summary: Updates are announced to your AI, and there is a Help window.
