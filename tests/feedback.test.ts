@@ -47,6 +47,26 @@ describe("feedback", () => {
     expect((await list()).notes[0].body).not.toContain(TOKEN_VALUE);
   });
 
+  it("lets the person write and edit notes, keeping their text and what the file recorded", async () => {
+    const save = (body: unknown) => f.ui("/api/ui/feedback/save", body);
+    const r = await save({ title: "Mine", kind: "idea", body: "Keep   my text as typed." });
+    expect(r.status).toBe(200);
+    const source = async (id: string) => (await f.ui(`/api/ui/feedback/source?id=${id}`)).json as { title: string; body: string; hash: string };
+    const first = await source(r.json.id);
+    expect(first.body).toBe("Keep   my text as typed.");
+    const created = (await list()).notes[0] as { created_at?: string };
+
+    expect((await save({ id: r.json.id, base_hash: first.hash, title: "Mine, edited", kind: "bug", body: "New text." })).status).toBe(200);
+    expect((await list()).notes[0]).toMatchObject({ title: "Mine, edited", kind: "bug", body: "New text.", created_at: created.created_at });
+
+    // made from the old copy: refused, nothing changes
+    const stale = await save({ id: r.json.id, base_hash: first.hash, title: "Late", kind: "bug", body: "Late." });
+    expect(JSON.stringify(stale.json)).toContain("changed on disk");
+    expect((await source(r.json.id)).title).toBe("Mine, edited");
+    expect((await save({ id: "../apistack", base_hash: "x", title: "t", kind: "bug", body: "b" })).status).not.toBe(200);
+    expect((await f.agent("/api/ui/feedback/save", { title: "t", kind: "bug", body: "b" })).status).toBe(401);
+  });
+
   it("ignores links, deletes into .trash only what is listed, and only for the person", async () => {
     await f.agent("/api/agent/feedback", note());
     if (process.platform !== "win32") symlinkSync(join(f.ws, "apistack.yaml"), join(f.ws, "feedback", "link.md"));

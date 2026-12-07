@@ -29,7 +29,7 @@ const row = (label, value, hint) => el("div", { class: "set-row" }, el("div", { 
 const pathText = (p) => el("div", { class: "mono ell path-line", title: p }, el("bdi", {}, p));   // paths are identified by their tail, so ellipsize from the start
 
 /** The named theme is per browser, like the other UI state, so it is not part of the workspace. Dark and light stay a separate switch in the header. */
-// Sorted A to Z. Matcha stays the default.
+// Sorted A to Z. Neon is the default.
 const THEMES = [
   ["honey", "Honey", "Warm amber-brown surfaces and a golden honey accent."],
   ["matcha", "Matcha", "Warm olive surfaces and a soft matcha-green accent."],
@@ -74,7 +74,7 @@ function sliderRow({ label, key, min, max, fallback, fmt, hint }) {
 }
 
 function appearancePanel() {
-  const current = () => THEMES.find((t) => t[0] === document.documentElement.dataset.skin)?.[0] ?? "matcha";
+  const current = () => THEMES.find((t) => t[0] === document.documentElement.dataset.skin)?.[0] ?? "neon";
   const box = el("div", { class: "set-list" });
   const draw = () => {
     const neon = current() === "neon", mono = current() === "mono";

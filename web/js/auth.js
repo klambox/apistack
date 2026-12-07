@@ -104,11 +104,10 @@ export function collectionBar(colName) {
     el("strong", { class: "ell", title: col.title ? `${col.title} · ${col.name}` : col.name }, colLabel(col)),
     el("span", { class: "row", role: "group", "aria-label": "Environment", style: "gap:4px" }, ...envChips),
     env?.url ? el("span", { class: "hint mono ell bar-url", title: env.url + (col.base_path ?? "") }, env.url + (col.base_path ?? "")) : el("span", { class: "chip warn" }, "no URL set"),
-    el("span", { class: "grow" }), ...auth,
-    el("button", { type: "button", title: "Edit collection details", onclick: () => editCollection(colName) }, icon("info"), "Details"));
+    el("span", { class: "grow" }), ...auth);
 }
 
-function editCollection(name) {
+export function editCollection(name) {
   const col = collectionOf(name);
   const f = { title: el("input", { value: col.title ?? col.name, placeholder: col.name, autocomplete: "off" }), description: el("input", { value: col.description ?? "", placeholder: "Optional" }), base_path: el("input", { class: "mono-input", value: col.base_path ?? "", placeholder: "/v2 (optional)" }) };
   const cur = envOf(col);

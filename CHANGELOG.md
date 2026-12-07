@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.1
+
+- You can write your own feedback notes and edit any note in Help, Feedback.
+- In the inbox and approvals lists, open items are no longer squeezed behind a long history.
+- The environment name and URL on the Payload row no longer sit higher than the title when the "Log in" button is there.
+- The Details button left the collection bar; it is in the collection's "..." menu in the left panel.
+- Neon is the default theme. A theme you picked is kept; if you never picked one you will see Neon.
+
 ## 0.14.0
 
 - Feedback about the tool: your AI writes it as Markdown in the workspace's `feedback/` folder (`write_feedback` MCP tool), when you ask.

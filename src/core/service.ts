@@ -84,6 +84,8 @@ export class Service {
   latestHumanRun(...a: Parameters<Runs["latestHumanRun"]>): ReturnType<Runs["latestHumanRun"]> { return this.parts.runs.latestHumanRun(...a); }
   feedbackNotes(...a: Parameters<Feedback["feedbackNotes"]>): ReturnType<Feedback["feedbackNotes"]> { return this.parts.feedback.feedbackNotes(...a); }
   writeFeedback(...a: Parameters<Feedback["writeFeedback"]>): ReturnType<Feedback["writeFeedback"]> { return this.parts.feedback.writeFeedback(...a); }
+  humanFeedbackSource(...a: Parameters<Feedback["humanFeedbackSource"]>): ReturnType<Feedback["humanFeedbackSource"]> { return this.parts.feedback.humanFeedbackSource(...a); }
+  humanSaveFeedback(...a: Parameters<Feedback["humanSaveFeedback"]>): ReturnType<Feedback["humanSaveFeedback"]> { return this.parts.feedback.humanSaveFeedback(...a); }
   humanDeleteFeedback(...a: Parameters<Feedback["humanDeleteFeedback"]>): ReturnType<Feedback["humanDeleteFeedback"]> { return this.parts.feedback.humanDeleteFeedback(...a); }
   knows(...a: Parameters<Learning["knows"]>): ReturnType<Learning["knows"]> { return this.parts.learning.knows(...a); }
   validatePart(...a: Parameters<Learning["validatePart"]>): ReturnType<Learning["validatePart"]> { return this.parts.learning.validatePart(...a); }

@@ -292,7 +292,10 @@ table.t td.n, table.t th.n { text-align:right }
 .pop > .pop-head ~ .pop-head { border-top:1px solid var(--border) }
 .pop-head button { font-weight:400 }
 /* Two lists share the popover's height; each scrolls on its own and the section titles stay put. */
-.pop > .pop-head ~ .list { min-height:56px; flex:0 1 auto }
+.pop > .pop-head ~ .list { min-height:96px; flex:0 1 auto }
+/* What still needs an answer gets its height first and scrolls only when it alone is too tall; what is finished takes the rest.
+   Shrinking both alike squeezed one open item behind a long history. Taken off: the other list's minimum (96px) and the two headings, which grow with the text size. */
+.pop > .pop-head:first-child + .list { flex-shrink:0; min-height:56px; max-height:max(120px, calc(70vh - 96px - max(90px, 84px * var(--fs)))) }
 .pop > .list { padding:6px 12px; overflow:auto; overscroll-behavior:contain }
 .item { padding:8px 0; border-top:1px solid var(--border); display:grid; gap:4px }
 .item:first-child { border-top:0 }
@@ -441,10 +444,12 @@ table.t td.n, table.t th.n { text-align:right }
 .ed-status .sep { opacity:.5 }
 .ed-status .linkish { padding:0 4px; background:transparent; border:0; color:var(--accent); font-size:calc(11.5px * var(--fs)) }
 /* Text of two fonts (the name and the mono URL) sits on one baseline: centring their boxes leaves the URL visibly higher. */
-.env-line > .dot, .env-line > button { align-self:center }
 /* The smaller text is dropped to the baseline of the bigger title beside it (the section title, the collection name in the bar). */
 .env-line, .bar-url { position:relative; top:.08em }
-.env-line { display:flex; align-items:baseline; gap:8px; min-width:0; flex:1; font-size:calc(12px * var(--fs)) }
+.env-line { display:flex; align-items:center; gap:8px; min-width:0; flex:1; font-size:calc(12px * var(--fs)) }
+/* Not baseline on the whole row: a button that starts with an icon takes the icon's edge as its baseline and lifts all the text. */
+.env-text { display:flex; align-items:baseline; gap:8px; min-width:0 }
+.env-line > button { flex:none }
 .env-name { font-weight:600; flex:none }
 .cred-row input:disabled { opacity:.6; cursor:default }
 .cred-row > svg { color:var(--muted); flex:none }
@@ -494,6 +499,10 @@ button.fbk-open { flex:1; min-width:0; justify-content:flex-start; gap:10px; bor
 .fbk-open .grow { text-align:left }
 .fbk-open .chip { flex:none; min-width:66px; justify-content:center }
 .fbk-when { flex:none; color:var(--muted); font-size:calc(11px * var(--fs)) }
+.fbk-kind { display:grid; gap:4px; justify-items:start }
+.fbk-kind .dd { width:160px }
+/* A set height: the dialog must not grow while someone types. */
+.fbk-text { height:220px; resize:none; font-family:var(--font-mono); line-height:1.5; overscroll-behavior:contain }
 .fbk-manual { width:100%; height:160px; font-family:var(--font-mono) }
 .md { display:grid; gap:8px; min-width:0; overflow-wrap:anywhere }
 .md h3, .md h4 { margin-top:6px }

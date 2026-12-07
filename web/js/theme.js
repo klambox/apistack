@@ -198,7 +198,7 @@
   let owned = [];   // inline properties this script set last time
   function clear() { for (const p of owned) root.style.removeProperty(p); owned = []; }
   const mode = () => (root.dataset.theme === "light" ? "light" : "dark");
-  const skin = () => root.dataset.skin || "matcha";
+  const skin = () => root.dataset.skin || "neon";
   /** The default tokens of the current theme and mode, read from the stylesheet with our overrides removed. */
   function readBase() {
     const cs = getComputedStyle(root);

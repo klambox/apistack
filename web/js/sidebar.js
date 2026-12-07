@@ -6,7 +6,7 @@ import { heldForEndpoint, onRunsChange } from "./history.js";
 import { layout, childFolders } from "./order.js";
 import { S, onTree, reload, select, setQuery, toggleOpen, envOf, visibleEnvs, collectionOf, colLabel, counterMode, isPinned, togglePin, unpinAll } from "./state.js";
 import { counts, countTip } from "./counts.js";
-import { statusKind, profileStatus } from "./auth.js";
+import { statusKind, profileStatus, editCollection } from "./auth.js";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 const METHOD_TIP = { GET: "GET: reads data and changes nothing", POST: "POST: creates something or performs an action", PUT: "PUT: replaces the whole thing", PATCH: "PATCH: changes part of it", DELETE: "DELETE: removes it", HEAD: "HEAD: like GET, headers only", OPTIONS: "OPTIONS: asks what is allowed" };
@@ -267,13 +267,14 @@ export function folderPicker(collection, value = "") {
 }
 
 /** The "..." menu of a folder row: the less common actions, Delete among them, away from the + that is clicked all the time. Also reachable by keyboard and on touch. */
-/** The collection's less common actions in one menu, in the action column like a folder's: new endpoint, new folder, and moving it up or down. */
+/** The collection's less common actions in one menu, in the action column like a folder's: new endpoint, new folder, its details, and moving it up or down. */
 function collectionMore(c, idx, move) {
   const label = `More actions for ${colLabel(c)}`;
   const b = el("button", { type: "button", class: "icon act", title: label, "aria-label": label, "aria-haspopup": "menu", "aria-expanded": "false" }, icon("more"));
   b.addEventListener("click", (e) => { e.stopPropagation(); openMenu(b, [
     { label: "New endpoint", run: () => newEndpoint(c.name) },
     { label: "New folder", run: () => newFolder(c.name) },
+    { label: "Details…", run: () => editCollection(c.name) },
     ...(idx > 0 || idx < S.cols.length - 1 ? ["-"] : []),
     ...(idx > 0 ? [{ label: "Move up", run: () => move(c.name, -1) }] : []),
     ...(idx < S.cols.length - 1 ? [{ label: "Move down", run: () => move(c.name, 1) }] : [])]); });

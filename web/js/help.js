@@ -41,7 +41,7 @@ const GUIDE = [
   ["Environments and login", ["Environments are yours to edit in Settings: name, colour, URL, and whether it is production.", "Log in per environment. Credentials stay in your keychain or token store; your AI never sees them."]],
   ["Watch and variables", ["Press the eye beside a response value to watch it. The Watch panel on the right edge keeps the latest value.", "Add your own values with Add variable. An empty field offers a matching value; press Use to take it."]],
   ["Work with your AI", ["Run apistack init, or apistack agents, so the workspace has an AGENTS.md that tells the AI how to work. Connect it over MCP if it can.", "Leave requests in the inbox. Destructive and production runs, and endpoints marked for it, wait for your approval."]],
-  ["Feedback about the tool", ["Ask your AI to write feedback about a problem or an idea with apistack itself. Each note appears under Feedback.", "Read it, then Copy it and send it to whoever maintains your copy of the tool. Nothing is sent for you."]],
+  ["Feedback about the tool", ["Write a note yourself under Feedback, or ask your AI to write one about a problem or an idea with apistack itself. You can edit either.", "Read it, then Copy it and send it to whoever maintains your copy of the tool. Nothing is sent for you."]],
   ["After an update", ["The first time a newer version opens a workspace, a tool updated item is left in the inbox, so your AI learns what changed and what to do."]],
 ];
 

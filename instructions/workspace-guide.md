@@ -34,7 +34,7 @@ This is for problems and ideas about the tool, not about the API you document (t
 - Body sections: `## What I did`, `## Expected`, `## What happened`, `## How to reproduce`.
 - The human copies these and sends them outside. Never include credentials, real host names, personal or business data or real response bodies; use placeholders such as `<env:dev>` and made-up values. The tool masks what it recognises, but it cannot recognise everything.
 
-The human reads, copies and deletes them in Help, Feedback.
+The human reads, writes, edits, copies and deletes them in Help, Feedback. Do not change a note the human wrote unless asked.
 
 ## Environments and URLs
 

@@ -283,6 +283,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
 
           // ---- docs ----
           case "GET /api/ui/feedback": return send(200, { ...(await service.feedbackNotes()), system: systemInfo() });
+          case "GET /api/ui/feedback/source": return send(200, service.humanFeedbackSource(q("id")));
+          case "POST /api/ui/feedback/save": return send(200, service.humanSaveFeedback(await readJson(req)));
           case "POST /api/ui/feedback/delete": {
             const b = await readJson(req);
             if (!Array.isArray(b.ids) || !b.ids.every((x) => typeof x === "string")) throw new HttpError(400, "ids must be a list");

@@ -130,9 +130,12 @@ export function createRunner({ collection, ep }) {
 
   /** For the Payload title row: environment, URL as plain text, and the login prompt when one is missing. */
   self.notice = () => el("div", { class: "env-line" },
-    envDot(envObj), el("span", { class: "env-name" + (envObj?.production ? " st-fail" : "") }, envObj?.name ?? "?"),
-    el("span", { class: "mono ell", title: base ? `${base}${ep.path}` : "" }, base ? `${base}${ep.path}` : `${envObj?.name ?? "This environment"} has no URL yet. Set one in Settings, Environments.`),
-    isLogin ? el("span", { class: "hint" }, loginProfile ? "Run logs in; so does Log in above" : "No login profile uses this endpoint yet") : null,
+    envDot(envObj),
+    // The words share one baseline among themselves; the dot and the button are centred beside them.
+    el("span", { class: "env-text" },
+      el("span", { class: "env-name" + (envObj?.production ? " st-fail" : "") }, envObj?.name ?? "?"),
+      el("span", { class: "mono ell", title: base ? `${base}${ep.path}` : "" }, base ? `${base}${ep.path}` : `${envObj?.name ?? "This environment"} has no URL yet. Set one in Settings, Environments.`),
+      isLogin ? el("span", { class: "hint" }, loginProfile ? "Run logs in; so does Log in above" : "No login profile uses this endpoint yet") : null),
     needsLogin && !isLogin ? el("button", { type: "button", class: "ghost", onclick: () => openLogin(collection, st.profile) }, icon("key"), "Log in") : null);
 
   // The login adds its own credential header (or query or cookie). Showing it, greyed, tells the human it is handled.

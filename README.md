@@ -87,7 +87,7 @@ The version is in `package.json` and printed by `apistack --version`; changes ar
 
 ## Per-user settings
 
-Appearance (default theme: Matcha), watched response values and variables are saved per user, outside the workspace and outside this repository, so they survive updates: `~/.config/apistack` on macOS and Linux, `%APPDATA%\apistack` on Windows. `APISTACK_CONFIG_DIR` moves that folder.
+Appearance (default theme: Neon), watched response values and variables are saved per user, outside the workspace and outside this repository, so they survive updates: `~/.config/apistack` on macOS and Linux, `%APPDATA%\apistack` on Windows. `APISTACK_CONFIG_DIR` moves that folder.
 
 ## Layout
 
