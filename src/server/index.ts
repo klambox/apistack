@@ -329,7 +329,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "POST /api/ui/collections/create": {
             const b = await readJson(req);
             const opt = (k: string) => (typeof b[k] === "string" && b[k] ? (b[k] as string) : undefined);
-            return send(200, service.humanCreateCollection({ title: opt("title"), name: opt("name"), description: opt("description"), environment: opt("environment"), base_path: opt("base_path") }));
+            return send(200, service.humanCreateCollection({ title: opt("title"), name: opt("name"), description: opt("description"), environment: opt("environment"), base_path: opt("base_path"), share_login: b.share_login === true }));
           }
           case "POST /api/ui/environments/save": {
             const b = await readJson(req);
@@ -343,7 +343,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           }
           case "POST /api/ui/collections/update": {
             const b = await readJson(req);
-            const patch = (b.patch ?? {}) as { title?: string; description?: string };
+            const patch = (b.patch ?? {}) as { title?: string; description?: string; share_login?: boolean };
+            if (patch.share_login !== undefined && typeof patch.share_login !== "boolean") throw new HttpError(400, "share_login must be true or false");
             if (patch.title !== undefined && typeof patch.title !== "string") throw new HttpError(400, "title must be text");
             service.humanUpdateCollection(str(b.name, "name"), patch);
             return send(200, { ok: true });

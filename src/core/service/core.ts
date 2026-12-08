@@ -35,25 +35,89 @@ export class Core {
   }
 
 
-  async credential(w: LoadedWorkspace, collection: string, profile: string, env: string): Promise<StoredCredential | undefined> {
-    const o = this.owner(w, collection, profile);
-    const raw = await this.o.secrets.get(secretAccount(w.meta.name, o.collection, o.profile, env));
+  // ---------- shared logins ----------
+  /**
+   * "METHOD url" of a profile's login request in one environment: where its password goes and where its token comes from.
+   * Undefined when the profile has no login request of its own, or the environment has no URL.
+   */
+  loginAddress(w: LoadedWorkspace, collection: string, profile: string, env: string): string | undefined {
+    const c = w.collections.find((x) => x.meta.name === collection);
+    const p = c?.meta.auth_profiles?.[profile];
+    // A basic profile sends a user:password pair, not a token: it is never mixed with tokens.
+    if (!c || !p?.login_endpoint || p.auth_from || p.type === "basic" || p.type === "none") return undefined;
+    const ep = c.endpoints.find((e) => e.id === p.login_endpoint && e.role === "login");
+    const url = w.meta.environments.find((e) => e.id === env)?.url;
+    if (!ep || !url) return undefined;
+    const base = url.replace(/\/+$/, "") + (ep.base_path ?? c.meta.base_path ?? "");
+    try { return `${ep.method} ${new URL(base.replace(/\/+$/, "") + ep.path).href}`; } catch { return undefined; }
+  }
+
+
+  /**
+   * The other collections that share this profile's login in an environment. Both sides must set share_login, and only a collection's
+   * default profile takes part, so two accounts of one collection (say admin and user) are never mixed.
+   */
+  sharedWith(w: LoadedWorkspace, collection: string, profile: string, env: string): { collection: string; profile: string }[] {
+    const shared = (c: LoadedWorkspace["collections"][number]) => {
+      const names = Object.keys(c.meta.auth_profiles ?? {});
+      return c.meta.share_login === true ? c.meta.default_auth_profile ?? (names.length === 1 ? names[0] : undefined) : undefined;
+    };
+    const self = w.collections.find((c) => c.meta.name === collection);
+    if (!self || shared(self) !== profile) return [];
+    const mine = this.loginAddress(w, collection, profile, env);
+    if (!mine) return [];
+    return w.collections.flatMap((c) => {
+      const p = c === self ? undefined : shared(c);
+      return p && this.loginAddress(w, c.meta.name, p, env) === mine ? [{ collection: c.meta.name, profile: p }] : [];
+    });
+  }
+
+
+  async storedCredential(w: LoadedWorkspace, collection: string, profile: string, env: string, cache?: Map<string, Promise<string | undefined>>): Promise<StoredCredential | undefined> {
+    const account = secretAccount(w.meta.name, collection, profile, env);
+    let read = cache?.get(account);
+    if (!read) { read = this.o.secrets.get(account); cache?.set(account, read); }
+    const raw = await read;
     if (!raw) return undefined;
     try { return JSON.parse(raw) as StoredCredential; } catch { return undefined; }
   }
 
 
-  /** Every credential this collection can use in any environment, so redaction covers them all. */
-  async knownSecrets(w: LoadedWorkspace, collection: string): Promise<string[]> {
-    const c = w.collections.find((x) => x.meta.name === collection);
-    const out: string[] = [];
-    for (const name of Object.keys(c?.meta.auth_profiles ?? {})) {
-      for (const e of w.meta.environments) {
-        const cred = await this.credential(w, collection, name, e.id);
-        if (cred) { out.push(cred.value); if (cred.refresh_token) out.push(cred.refresh_token); }
+  /** Its own stored credential, plus those of the collections sharing the login, as long as they were obtained at this very address. */
+  async credentials(w: LoadedWorkspace, collection: string, profile: string, env: string, cache?: Map<string, Promise<string | undefined>>): Promise<StoredCredential[]> {
+    const o = this.owner(w, collection, profile);
+    const own = await this.storedCredential(w, o.collection, o.profile, env, cache);
+    const out = own ? [own] : [];
+    const others = this.sharedWith(w, o.collection, o.profile, env);
+    if (others.length) {
+      const mine = this.loginAddress(w, o.collection, o.profile, env);
+      for (const m of others) {
+        const c = await this.storedCredential(w, m.collection, m.profile, env, cache);
+        if (c && c.login_address === mine) out.push(c);
       }
     }
     return out;
+  }
+
+
+  /** The one that is used: a live one before an expired one, then the newest. */
+  async credential(w: LoadedWorkspace, collection: string, profile: string, env: string, cache?: Map<string, Promise<string | undefined>>): Promise<StoredCredential | undefined> {
+    const all = await this.credentials(w, collection, profile, env, cache);
+    const dead = (c: StoredCredential) => (c.expires_at && Date.parse(c.expires_at) <= Date.now() ? 1 : 0);
+    return all.sort((a, b) => dead(a) - dead(b) || b.obtained_at.localeCompare(a.obtained_at))[0];
+  }
+
+
+  /** Every credential this collection can use in any environment, so redaction covers them all, the ones not picked included. */
+  async knownSecrets(w: LoadedWorkspace, collection: string): Promise<string[]> {
+    const c = w.collections.find((x) => x.meta.name === collection);
+    const out = new Set<string>();
+    for (const name of Object.keys(c?.meta.auth_profiles ?? {})) {
+      for (const e of w.meta.environments) {
+        for (const cred of await this.credentials(w, collection, name, e.id)) { out.add(cred.value); if (cred.refresh_token) out.add(cred.refresh_token); }
+      }
+    }
+    return [...out];
   }
 
 

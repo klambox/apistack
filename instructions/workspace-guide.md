@@ -63,6 +63,10 @@ Environments live in `apistack.yaml` (`id`, `name`, `url`, `production: true` fo
 
 A collection has a fixed `name` (its folder, lowercase letters, digits, `-` and `_`) and an optional free-text `title` that people see in the UI. The `name` is the key for logins, flows (`collection/endpoint`), runs and approvals, so use it in every tool call and never rename the folder by hand: renaming it is `apistack collection rename <old> <new>` (the human runs it with the server stopped), which moves the folder, saved logins, runs, approvals, flows and the rest together. `apistack collection create <name> --base-path /api/v4 --environment <env> [--login-from-import]` makes a new collection.yaml. The `title` can be any text and can change anytime without affecting anything else.
 
+### Shared login
+
+`share_login: true` in `collection.yaml` (a checkbox in the collection dialogs) lets collections use one login. It applies when both collections set it and their login requests have the same method and full address (environment URL, prefix and path) in that environment. Only each collection's default profile takes part. Logging in or out of one then covers all of them. A token is shared only if it was obtained at that same address, so one saved before this feature needs a new login. It is the human's choice: do not turn it on unasked.
+
 ### Folders
 
 Endpoint files may sit in subfolders of a collection's `endpoints/` folder, up to 4 levels deep, for example `endpoints/auth/v2/auth.login.yaml`. A folder only groups endpoints in the list: it is not part of the id or the URL, and moving a file between folders changes nothing else. Ids stay unique across the whole collection, not per folder. Folder names are lowercase letters, digits, `-` and `_`. Folders that start with a dot and symbolic links are ignored. `apistack endpoints` shows each endpoint's folder.

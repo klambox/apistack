@@ -38,7 +38,7 @@ export { jsonViewer };
 export function chipsInput(values, onChange, { placeholder = "Add", suggestions } = {}) {
   let list = [...values];
   const box = el("div", { class: "row", style: "height:36px;overflow:auto;border:1px solid var(--border);border-radius:5px;background:var(--code-bg);padding:3px 6px;flex-wrap:nowrap" });
-  const input = el("input", { placeholder, style: "border:0;background:transparent;min-width:80px;padding:2px 4px", "aria-label": placeholder });
+  const input = el("input", { placeholder, "data-enter": "own", style: "border:0;background:transparent;min-width:80px;padding:2px 4px", "aria-label": placeholder });
   const draw = () => box.replaceChildren(...list.map((v) => el("span", { class: "chip", style: "flex:none" }, v, el("span", { class: "x", role: "button", "aria-label": "Remove " + v, onclick: () => { list = list.filter((x) => x !== v); draw(); onChange(list); } }, "×"))), input);
   input.addEventListener("keydown", (e) => {
     if ((e.key === "Enter" || e.key === ",") && input.value.trim()) { e.preventDefault(); const v = input.value.trim(); if (!list.includes(v)) { list.push(v); onChange(list); } draw(); box.querySelector("input").focus(); }

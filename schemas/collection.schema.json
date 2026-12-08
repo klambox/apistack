@@ -47,6 +47,10 @@
         "$ref": "urn:apistack:schema:auth-profile:1"
       }
     },
+    "share_login": {
+      "type": "boolean",
+      "description": "Share the login of the default auth profile with other collections that also set this and log in with the same method and address. Off by default."
+    },
     "order": {
       "type": "integer",
       "description": "Position in the collection list. Set by dragging in the UI."

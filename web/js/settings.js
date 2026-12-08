@@ -1,8 +1,8 @@
 import { el, api, toast, envDot, icon, store, dot } from "./dom.js";
-import { openModal } from "./modal.js";
+import { openModal, enterTakes } from "./modal.js";
 import { environmentsPanel } from "./env.js";
-import { openLogin, statusKind } from "./auth.js";
-import { S, reload, refreshAll, counterMode, setCounterMode } from "./state.js";
+import { openLogin, statusKind, logout } from "./auth.js";
+import { S, reload, refreshAll, counterMode, setCounterMode, colLabel } from "./state.js";
 import { refreshLock } from "./lock.js";
 
 // Sorted A to Z so a tab is where you expect it.
@@ -126,6 +126,8 @@ async function workspacePanel() {
       setTimeout(() => { location.href = r.url; }, 300);   // a new server with a new session token took over
     } catch (e) { err.textContent = e.message; err.classList.remove("hidden"); }
   }
+  const openTyped = () => input.value.trim() && open(input.value.trim());
+  input.addEventListener("keydown", (e) => { if (enterTakes(e)) openTyped(); });
   const confirmCreate = (path) => openModal({
     title: "Create a workspace here?",
     body: el("p", {}, `${path} is empty. Create a workspace in it? This writes apistack.yaml with dev, staging and production environments, plus empty collections and inbox folders. Nothing else is touched.`),
@@ -135,7 +137,7 @@ async function workspacePanel() {
   return el("div", { class: "set-body" },
     row("Current workspace", pathText(s.workspace), "Collections, endpoints, the inbox and the audit log live in this folder. It is plain files you can keep in git. Logins are never stored in it."),
     s.recent.length ? row("Recent", el("div", { class: "set-list" }, ...s.recent.map((p) => el("button", { type: "button", class: "ghost path-btn", title: `Open ${p}`, onclick: () => open(p) }, pathText(p)))), null) : null,
-    row("Open another workspace", el("div", { class: "row nowrap" }, input, el("button", { type: "button", class: "primary", onclick: () => input.value.trim() && open(input.value.trim()) }, "Open")),
+    row("Open another workspace", el("div", { class: "row nowrap" }, input, el("button", { type: "button", class: "primary", onclick: openTyped }, "Open")),
       "Type or paste a folder. An empty folder can be turned into a new workspace. Opening another one restarts the tool's server and reloads this page there; the old address stops working."),
     err,
     row("Problems in the files", s.problems.length ? el("div", { class: "set-list" }, ...s.problems.map((p) => el("div", { class: "chip fail", style: "height:auto;white-space:normal;border-radius:6px" }, p))) : el("div", { class: "chip ok" }, "None"), null),
@@ -154,14 +156,14 @@ async function tokensPanel(refresh) {
     el("div", { class: "tok-grid" }, ...list.map((r) => {
       const e = envName(r.env);
       const ok = r.status === "logged_in";
-      const detail = r.from ? `uses the login of ${r.from.split("/")[0]}` : STATUS[r.status] + (r.expires_at && ok ? ` · until ${new Date(r.expires_at).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}` : "");
+      const detail = r.from ? `uses the login of ${r.from.split("/")[0]}` : STATUS[r.status] + (r.expires_at && ok ? ` · until ${new Date(r.expires_at).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}` : "") + (r.shared_with ? ` · shared with ${r.shared_with.map(colLabel).join(", ")}` : "");
       const canAct = !r.from && r.status !== "no_credential_needed";
       return el("div", { class: "tok-row" },
         el("span", { class: "tok-env" }, envDot(e), el("span", { class: "ell" }, (e?.name ?? r.env) + (e?.hidden ? " (hidden)" : ""))),
         el("span", { class: "tok-state" }, dot(statusKind(r.status), detail), el("span", { class: "ell", title: detail }, detail)),
         el("span", { class: "tok-act" },
           canAct ? el("button", { type: "button", onclick: () => openLogin(r.collection, S.cols.find((c) => c.name === r.collection)?.profiles.find((p) => p.name === r.profile), { env: r.env, paste: true, onDone: refresh }) }, "Paste token") : null,
-          ok && !r.from ? el("button", { type: "button", class: "ghost", onclick: async () => { try { await api("/api/ui/logout", { collection: r.collection, profile: r.profile, env: r.env }); toast("Logged out", "ok"); await reload({ force: true }); refreshAll(); refresh(); } catch (x) { toast(x.message, "fail"); } } }, "Log out") : el("span")));
+          ok && !r.from ? el("button", { type: "button", class: "ghost", onclick: () => logout(r.collection, { name: r.profile, shared_with: { [r.env]: r.shared_with } }, r.env, refresh) }, "Log out") : el("span")));
     }))));
 
   // ---- where tokens are kept ----
@@ -193,10 +195,12 @@ async function tokensPanel(refresh) {
     const pass = el("input", { type: "password", autocomplete: "off", placeholder: "Passphrase", "aria-label": "Passphrase" });
     const again = el("input", { type: "password", autocomplete: "off", placeholder: "Type it again", "aria-label": "Passphrase again" });
     if (!st.vault_exists) {
+      const create = () => { if (pass.value !== again.value) return fail("The two passphrases differ."); const v = pass.value; pass.value = again.value = ""; call("/api/ui/vault/create", { passphrase: v }, "Vault created and unlocked"); };
+      for (const i of [pass, again]) i.addEventListener("keydown", (e) => { if (enterTakes(e) && pass.value && again.value) create(); });
       vaultBlock = el("div", { class: "set-list" }, el("div", { class: "hint" }, "No vault yet. Choose a passphrase of at least 8 characters. It is never stored: if you forget it, the saved tokens cannot be recovered and you log in again."), pass, again,
-        el("div", { class: "row" }, el("button", { type: "button", class: "primary", onclick: () => { if (pass.value !== again.value) return fail("The two passphrases differ."); const v = pass.value; pass.value = again.value = ""; call("/api/ui/vault/create", { passphrase: v }, "Vault created and unlocked"); } }, "Create vault")));
+        el("div", { class: "row" }, el("button", { type: "button", class: "primary", onclick: create }, "Create vault")));
     } else if (st.locked) {
-      pass.addEventListener("keydown", (e) => { if (e.key === "Enter") unlock(); });
+      pass.addEventListener("keydown", (e) => { if (enterTakes(e)) unlock(); });
       const unlock = () => { const v = pass.value; pass.value = ""; call("/api/ui/vault/unlock", { passphrase: v }, "Vault unlocked"); };
       vaultBlock = el("div", { class: "set-list" }, el("div", { class: "hint" }, "The vault is locked. While it is, nothing can use a saved token and the agent's runs that need a login report needs_login."), pass,
         el("div", { class: "row" }, el("button", { type: "button", class: "primary", onclick: unlock }, icon("lock"), "Unlock")));

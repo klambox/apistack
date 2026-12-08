@@ -17,7 +17,7 @@ export class Collections {
    * `title` is the free-text label; `name` (the folder, lowercase, no spaces) is derived from it unless given. The folder name is the key for
    * logins, flows, runs and approvals, which is why it is fixed and the title is what can change.
    */
-  humanCreateCollection(input: { title?: string; name?: string; description?: string; environment?: string; base_path?: string }): { name: string } {
+  humanCreateCollection(input: { title?: string; name?: string; description?: string; environment?: string; base_path?: string; share_login?: boolean }): { name: string } {
     const title = input.title?.trim() || undefined;
     const name = input.name?.trim() || slugify(title ?? "");
     if (!name) throw new Error("Could not make a folder name from that. Type an id with lowercase letters, digits, - or _.");
@@ -28,7 +28,7 @@ export class Collections {
     const col: Record<string, unknown> = {
       schema_version: 1, name, ...(title && title !== name ? { title } : {}), ...(input.description ? { description: input.description } : {}),
       order: Math.max(0, ...w.collections.map((c) => c.meta.order ?? 0)) + 10,
-      ...(input.environment ? { environment: input.environment } : {}), ...(input.base_path ? { base_path: input.base_path } : {}),
+      ...(input.environment ? { environment: input.environment } : {}), ...(input.base_path ? { base_path: input.base_path } : {}), ...(input.share_login ? { share_login: true } : {}),
     };
     const problems = validate("collection", col);
     if (problems.length) throw new Error(problems.join("; "));
@@ -42,7 +42,7 @@ export class Collections {
 
 
   /** Only the fields the Docs page edits. Auth profiles stay in the file, except the starter login that New endpoint can add (checkbox, only when the collection has none). */
-  humanUpdateCollection(name: string, patch: { title?: string; description?: string; environment?: string; base_path?: string }): void {
+  humanUpdateCollection(name: string, patch: { title?: string; description?: string; environment?: string; base_path?: string; share_login?: boolean }): void {
     const file = join(this.core.collectionDir(name), "collection.yaml");
     if (!existsSync(file)) throw new Error(`Unknown collection ${name}`);
     const doc = parseDocument(readFileSync(file, "utf8"));
@@ -58,10 +58,12 @@ export class Collections {
       if (patch[k] === undefined) continue;
       if (patch[k] === "") doc.deleteIn([k]); else doc.setIn([k], patch[k]);
     }
+    // Off is written as no key at all, so a file that never used it stays readable by an older version.
+    if (patch.share_login !== undefined) { if (patch.share_login) doc.setIn(["share_login"], true); else doc.deleteIn(["share_login"]); }
     const problems = validate("collection", doc.toJS());
     if (problems.length) throw new Error(problems.join("; "));
     writeAtomic(file, doc.toString(), "utf8");
-    this.core.audit.write({ type: "collection_updated", actor: "human", collection: name });
+    this.core.audit.write({ type: "collection_updated", actor: "human", collection: name, share_login: patch.share_login });
   }
 
 
@@ -133,10 +135,11 @@ export class Collections {
       environments: w.meta.environments,
       collections: w.collections.map((c) => ({
         name: c.meta.name, title: c.meta.title, description: c.meta.description, order: c.meta.order,
-        environment: c.meta.environment, base_path: c.meta.base_path ?? "",
+        environment: c.meta.environment, base_path: c.meta.base_path ?? "", share_login: c.meta.share_login === true,
         profiles: Object.entries(c.meta.auth_profiles ?? {}).map(([name, p]) => ({
           name, type: p.type, from: p.auth_from, login_endpoint: p.login_endpoint, apply: p.apply ? { in: p.apply.in, name: p.apply.name, prefix: p.apply.prefix } : undefined,
           status: Object.fromEntries(auth.filter((a) => a.collection === c.meta.name && a.profile === name).map((a) => [a.env, a.status])),
+          shared_with: Object.fromEntries(auth.filter((a) => a.collection === c.meta.name && a.profile === name && a.shared_with).map((a) => [a.env, a.shared_with])),
         })),
         folders: c.folderList,
         endpoints: c.endpoints.map((e) => ({ id: e.id, folder: c.folders[e.id] ?? "", method: e.method, path: e.path, summary: e.summary, tags: e.tags ?? [], role: e.role, safety: e.safety, requires_human: e.requires_human, status: e.status ?? "draft" })),

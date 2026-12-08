@@ -85,6 +85,8 @@ export interface StoredCredential {
   obtained_at: string;
   expires_at?: string;
   refresh_token?: string;
+  /** "METHOD url" of the login this was obtained for. A token is only shared with a collection whose login is exactly this. */
+  login_address?: string;
 }
 
 /** One credential per environment: a dev token must never be sent to staging or production. */

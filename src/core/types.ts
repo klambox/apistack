@@ -57,6 +57,8 @@ export interface Collection {
   /** Appended to the environment URL, for example /v2. */
   base_path?: string;
   default_auth_profile?: string;
+  /** Opt-in: share the default profile's login with collections that log in at the same address. */
+  share_login?: boolean;
   order?: number;
   auth_profiles?: Record<string, { type: string; login_endpoint?: string; auth_from?: string; apply?: { in?: string; name?: string; prefix?: string } }>;
 }

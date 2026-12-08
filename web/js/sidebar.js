@@ -1,12 +1,12 @@
 import { dot, el, api, icon, iconButton, toast, accentFold, store } from "./dom.js";
-import { openModal, confirmRemove } from "./modal.js";
+import { openModal, confirmRemove, checkRow } from "./modal.js";
 import { openMenu } from "./popmenu.js";
 import { selectField } from "./dropdown.js";
 import { heldForEndpoint, onRunsChange } from "./history.js";
 import { layout, childFolders } from "./order.js";
 import { S, onTree, reload, select, setQuery, toggleOpen, envOf, visibleEnvs, collectionOf, colLabel, counterMode, isPinned, togglePin, unpinAll } from "./state.js";
 import { counts, countTip } from "./counts.js";
-import { statusKind, profileStatus, editCollection } from "./auth.js";
+import { statusKind, profileStatus, editCollection, shareRow } from "./auth.js";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 const METHOD_TIP = { GET: "GET: reads data and changes nothing", POST: "POST: creates something or performs an action", PUT: "PUT: replaces the whole thing", PATCH: "PATCH: changes part of it", DELETE: "DELETE: removes it", HEAD: "HEAD: like GET, headers only", OPTIONS: "OPTIONS: asks what is allowed" };
@@ -106,6 +106,7 @@ function newCollection() {
   const desc = el("input", { placeholder: "Optional" });
   const envSel = selectField(visibleEnvs().map((e) => ({ value: e.id, label: e.name })), visibleEnvs()[0]?.id);
   const prefix = el("input", { class: "mono-input", placeholder: "/v2 (optional)" });
+  const share = shareRow(false);
   const err = el("div", { class: "chip fail hidden" });
   // The id is the folder name and the key for logins and flows, so it is a plain lowercase slug. It follows the name until the person types their own.
   let own = false;
@@ -113,15 +114,15 @@ function newCollection() {
   title.addEventListener("input", () => { if (!own) id.value = slug(title.value); });
   id.addEventListener("input", () => { own = id.value !== ""; });
   openModal({
-    title: "New collection", height: 440,
+    title: "New collection", height: 520,
     body: [el("label", { class: "field" }, el("span", {}, "Name"), title, el("span", { class: "hint" }, "What you see in the list. Any characters; you can rename it later.")),
       el("label", { class: "field" }, el("span", {}, "Id"), id, el("span", { class: "hint" }, "Folder name and the key for logins and flows. Lowercase, no spaces. It cannot change later.")),
       el("label", { class: "field" }, el("span", {}, "Description"), desc),
       el("label", { class: "field" }, el("span", {}, "Environment"), envSel.node, el("span", { class: "hint" }, "Where requests go. The URLs live in Settings, Environments.")),
-      el("label", { class: "field" }, el("span", {}, "Path prefix"), prefix), err],
+      el("label", { class: "field" }, el("span", {}, "Path prefix"), prefix), share.node, err],
     actions: ({ close }) => [el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "button", class: "primary", onclick: async () => {
       try {
-        const r = await api("/api/ui/collections/create", { title: title.value.trim(), name: id.value.trim(), description: desc.value.trim(), environment: envSel.select.value, base_path: prefix.value.trim() });
+        const r = await api("/api/ui/collections/create", { title: title.value.trim(), name: id.value.trim(), description: desc.value.trim(), environment: envSel.select.value, base_path: prefix.value.trim(), share_login: share.c.checked });
         close(); S.open[r.name] = true; store.set("openCols", S.open); await reload({ force: true }); toast("Collection created", "ok");
       } catch (e) { err.textContent = e.message; err.classList.remove("hidden"); }
     } }, "Create")],
@@ -151,11 +152,10 @@ export function newEndpoint(collection, folder = "") {
   const BODIES = [{ value: "none", label: "No body" }, { value: "json", label: "JSON" }, { value: "multipart", label: "Form: multipart/form-data" }, { value: "urlencoded", label: "Form: x-www-form-urlencoded" }];
   const body = selectField(BODIES, "none");
   const err = el("div", { class: "chip fail hidden" });
-  const check = (label, hint) => { const c = el("input", { type: "checkbox" }); return { c, node: el("label", { class: "row", style: "align-items:flex-start;flex-wrap:nowrap;gap:8px" }, c, el("span", { style: "min-width:0" }, label, hint ? el("span", { class: "hint", style: "display:block" }, hint) : null)) }; };
-  const login = check("This is a login endpoint", "Marks it role: login with username and password fields, so only you can run it. Log in from the bar above the endpoint.");
-  const wire = check("Use it as this collection's login", "Adds a login profile that sends the token as a Bearer header. Edit the profile in the collection file if your API differs.");
+  const login = checkRow("This is a login endpoint", "Marks it role: login with username and password fields, so only you can run it. Log in from the bar above the endpoint.");
+  const wire = checkRow("Use it as this collection's login", "Adds a login profile that sends the token as a Bearer header. Edit the profile in the collection file if your API differs.");
   const hasProfile = (col?.profiles?.length ?? 0) > 0;
-  const noPrefix = check("Ignore the collection path prefix" + (col?.base_path ? ` (${col.base_path})` : ""), "Use when this endpoint sits outside the prefix, like a login at /api/login while the rest is under /v3.");
+  const noPrefix = checkRow("Ignore the collection path prefix" + (col?.base_path ? ` (${col.base_path})` : ""), "Use when this endpoint sits outside the prefix, like a login at /api/login while the rest is under /v3.");
   noPrefix.c.disabled = !col?.base_path;
   // The id follows method and path until the human types their own; the body follows the method until they pick one.
   let own = false, bodyOwn = false;

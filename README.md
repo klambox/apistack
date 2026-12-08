@@ -77,7 +77,7 @@ The server hands the agent its working rules when it connects (they are also in 
 
 ## The approval gate
 
-Every endpoint has `requires_human`, and every environment can be marked `production`. Agent runs of such endpoints, and every agent run against production, wait in the UI until a person approves the exact request they were shown. Logging in, approving and setting a credential exist only on the UI side of the server, which is protected by a per-session token and listens on loopback only. Tokens are kept in your system keychain, an encrypted vault file, or memory, your choice in Settings. Results shown to an agent are redacted.
+Every endpoint has `requires_human`, and every environment can be marked `production`. Agent runs of such endpoints, and every agent run against production, wait in the UI until a person approves the exact request they were shown. Logging in, approving and setting a credential exist only on the UI side of the server, which is protected by a per-session token and listens on loopback only. Tokens are kept in your system keychain, an encrypted vault file, or memory, your choice in Settings. Collections that log in at the same address can share one login, if each of them opts in (off by default). Results shown to an agent are redacted.
 
 Variables (values you reuse in payloads, including generated GUIDs, random values and timestamps) are readable by the agent. Do not put secrets in them.
 

@@ -1,6 +1,18 @@
 # What each version changed, newest first. One source for the About page, `apistack release-notes`, the MCP tool and the
 # "tool updated" item an agent finds in its inbox. A version without an entry fails the tests.
 # agent_actions: what an AI working in a workspace has to do or check. Leave it out when there is nothing.
+- version: 0.15.0
+  date: "2026-12-08"
+  summary: Collections that log in at the same address can share a login, and Enter works in dialogs.
+  breaking: false
+  changes:
+    - New `share_login` option per collection, off by default. Collections that both set it and log in with the same method and address share one login.
+    - Logging out of a shared login logs out all the collections in it.
+    - Log in once again after updating so a saved token can be shared.
+    - An older apistack reports a collection.yaml with `share_login` as invalid; update every machine that uses the workspace.
+    - Enter in a dialog field takes the default button.
+  agent_actions:
+    - Do not set `share_login` unless the human asks.
 - version: 0.14.1
   date: "2026-12-08"
   summary: Write and edit your own feedback; collection details moved to its menu, Neon is the default, and UI fixes.

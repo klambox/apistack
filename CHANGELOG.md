@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+- Collections can share a login: "Share login with matching collections" in the New collection and Details dialogs, off by default. It applies when both opt in and their login requests have the same method and address. Logging in or out of one covers all of them. Log in once again after updating, so the saved token can be shared. An older apistack reports a `collection.yaml` that uses it as invalid.
+- Enter in a field of a dialog takes its default button. The login dialog starts in the first field.
+- Enter also works in Settings for opening a workspace and creating the vault.
+
 ## 0.14.1
 
 - You can write your own feedback notes and edit any note in Help, Feedback.
