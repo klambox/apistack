@@ -92,7 +92,8 @@ export class Service {
   humanDeleteFeedback(...a: Parameters<Feedback["humanDeleteFeedback"]>): ReturnType<Feedback["humanDeleteFeedback"]> { return this.parts.feedback.humanDeleteFeedback(...a); }
   humanPayloads(...a: Parameters<Payloads["humanPayloads"]>): ReturnType<Payloads["humanPayloads"]> { return this.parts.payloads.humanPayloads(...a); }
   humanDeleteHistory(...a: Parameters<Payloads["humanDeleteHistory"]>): ReturnType<Payloads["humanDeleteHistory"]> { return this.parts.payloads.humanDeleteHistory(...a); }
-  humanPayloadNames(...a: Parameters<Payloads["humanPayloadNames"]>): ReturnType<Payloads["humanPayloadNames"]> { return this.parts.payloads.humanPayloadNames(...a); }
+  humanPayloadScope(...a: Parameters<Payloads["humanPayloadScope"]>): ReturnType<Payloads["humanPayloadScope"]> { return this.parts.payloads.humanPayloadScope(...a); }
+  humanPayloadIndex(): ReturnType<Payloads["humanPayloadIndex"]> { return this.parts.payloads.humanPayloadIndex(); }
   agentListPayloads(...a: Parameters<Payloads["agentListPayloads"]>): ReturnType<Payloads["agentListPayloads"]> { return this.parts.payloads.agentListPayloads(...a); }
   agentGetPayload(...a: Parameters<Payloads["agentGetPayload"]>): ReturnType<Payloads["agentGetPayload"]> { return this.parts.payloads.agentGetPayload(...a); }
   humanSavePayload(...a: Parameters<Payloads["humanSavePayload"]>): ReturnType<Payloads["humanSavePayload"]> { return this.parts.payloads.humanSavePayload(...a); }

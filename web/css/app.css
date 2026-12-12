@@ -736,7 +736,9 @@ aside.side:not(.payload-mode) .pl-only { display:none }
 /* Adding, pinning, menus and drag belong to the docs; here the panel only chooses. */
 .payload-mode :is(.ws-row button, .ovl, .act, .grip) { display:none }
 .pl-row { display:flex; align-items:center; flex:none; border-bottom:1px solid var(--border); padding-right:6px }
-.pl-h { flex:1; min-width:0; justify-content:flex-start; gap:6px; border:0; background:transparent; border-radius:0; padding:5px 8px; min-height:34px; text-transform:uppercase; letter-spacing:.03em; font-size:calc(11px * var(--fs)); color:var(--muted); transform:none !important; filter:none !important }
+.pl-h { flex:1; min-width:0; justify-content:flex-start; gap:6px; border:0; background:transparent; border-radius:0; padding:7px 10px; min-height:34px; text-transform:uppercase; letter-spacing:.03em; font-size:calc(11px * var(--fs)); color:var(--muted); transform:none !important; filter:none !important }
+.pl-h[aria-expanded="true"] { color:var(--text) }
+.pl-sec > .pl-h { border-bottom:1px solid var(--border) }
 .pl-caret { display:inline-flex } .pl-caret .ic { width:12px; height:12px }
 .pl-h[aria-expanded="true"] .pl-caret { transform:rotate(90deg) }
 .pl-cur { display:none; align-items:center; gap:6px; min-width:0; text-transform:none; letter-spacing:0; color:var(--text) }
@@ -749,33 +751,80 @@ aside.side:not(.payload-mode) .pl-only { display:none }
 .payload-mode[data-pl="closed"] :is(.pl-flow, .pl-split) { display:none }
 .pl-sec { display:flex; flex-direction:column; min-height:0 }
 .pl-sec .pl-h { flex:none }
-.pl-split { flex:none; height:5px; cursor:row-resize; touch-action:none; border-bottom:1px solid var(--border); outline:none }
-.pl-split:focus-visible, .pl-split.drag { background:var(--accent) }
-@media (hover:hover) { .pl-split:hover { background:var(--accent) } }
-@media (pointer:coarse) { .pl-split { height:14px } }
-.pl-flow { flex:1; min-height:0; display:flex; flex-wrap:wrap; gap:4px; align-content:flex-start; padding:8px; touch-action:pan-y }
+/* The divider is just the line: it lights up when it can be dragged. */
+.pl-split { flex:none; height:7px; margin:-3px 0; cursor:row-resize; touch-action:none; position:relative; z-index:3; outline:none }
+.pl-split::after { content:""; position:absolute; left:0; right:0; top:3px; height:1px; background:var(--border); transition:background .12s ease }
+.pl-split:focus-visible::after, .pl-split.drag::after { background:var(--accent); height:3px; top:2px }
+@media (hover:hover) { .pl-split:hover::after { background:var(--accent); height:3px; top:2px } }
+@media (pointer:coarse) { .pl-split { height:19px; margin:-9px 0 } .pl-split::after { top:9px } }
+.pl-flow { flex:1; min-height:0; display:flex; flex-wrap:wrap; gap:4px; align-content:flex-start; padding:6px 10px 12px; touch-action:pan-y }
 /* Chips carry no border: resting ones are a soft wash, the chosen one is the accent. */
-/* The tint of a chip says how its last run went (grey: never run), the same hues a status has everywhere else. */
-.pl-chip { --tone:var(--muted); max-width:100%; gap:4px; border:0; border-radius:11px; padding:3px 9px; font-size:calc(11px * var(--fs)); line-height:16px; min-height:22px; background:color-mix(in srgb, var(--tone) 22%, transparent); color:var(--text) }
+/* Chips have no border: the tint says how the last run went (grey: never run), resting ones are dim, the chosen one is the bright one. */
+.pl-chip { --tone:var(--muted); display:inline-flex; align-items:center; gap:3px; max-width:100%; min-height:0; border:0; border-radius:9px; padding:2px 8px; font-size:calc(11px * var(--fs)); line-height:1.5; font-variant-numeric:tabular-nums; box-shadow:none; outline:none; transform:none !important; filter:none !important; background:color-mix(in srgb, var(--tone) 22%, transparent); color:color-mix(in srgb, var(--text) 88%, transparent) }
 .pl-chip.good { --tone:var(--ok) } .pl-chip.warn { --tone:var(--warning) } .pl-chip.bad { --tone:var(--fail) }
-.pl-chip .ic { width:12px; height:12px; flex:none }
-.pl-chip.example { background:color-mix(in srgb, var(--accent) 14%, transparent) }
-.pl-chip[aria-pressed="true"] { background:color-mix(in srgb, var(--tone) 55%, transparent); box-shadow:inset 0 0 0 1px var(--accent) }
-.pl-chip.add { color:var(--accent); background:color-mix(in srgb, var(--accent) 20%, transparent) }
+.pl-chip .ic { width:12px; height:12px; stroke-width:1.4; flex:none }
+:root[data-theme="light"] .pl-chip { background:color-mix(in srgb, var(--tone) 28%, transparent); color:var(--text) }
+@media (hover:hover) { .pl-chip:hover:not([aria-pressed="true"]) { background:color-mix(in srgb, var(--tone) 40%, transparent); color:var(--text) } }
+.pl-chip[aria-pressed="true"], :root[data-theme="light"] .pl-chip[aria-pressed="true"] { background:color-mix(in srgb, var(--tone) 66%, transparent); color:var(--text) }
+.pl-chip:focus-visible { outline:2px solid var(--text); outline-offset:1px }
+/* The selected chip is already marked by its fill: the arrow keys move that mark, with no ring on top. Other chips keep the ring for Tab. */
+.pl-flow button.pl-chip[aria-pressed="true"]:focus-visible { outline:none; box-shadow:none }
+.pl-chip.add { --tone:var(--accent); padding:2px 9px; min-height:21px } .pl-chip.add .ic { color:var(--accent) }
 @media (pointer:coarse) { .pl-chip { min-height:34px; border-radius:17px; padding-inline:12px } }
-.pl-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; gap:8px; padding:12px 14px }
-.pl-line { gap:8px; min-width:0 }
-.pl-line .hint { min-width:0 }
+.pl-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; gap:12px; padding:12px; overflow:auto }
+.pl-card { border:1px solid var(--border); border-radius:8px; background:var(--panel) }
+.pl-view { flex:1; min-height:320px; display:flex; flex-direction:column; gap:8px; padding:12px }
+.pl-vhead { gap:8px; min-width:0 }
+.pl-vhead > b { min-width:0 }
+.pl-vhead .hint { min-width:0 }
+.pl-acts.ep-actions { flex:none; gap:6px; justify-content:flex-end; margin:0 }
 .pl-name { width:min(360px, 100%) }
-.pl-editor { flex:1; min-height:220px; display:flex; flex-direction:column }
+.pl-editor { flex:1; min-height:160px; display:flex; flex-direction:column }
 .pl-editor > * { flex:1; min-height:0; display:flex; flex-direction:column }
-.pl-editor .cm-editor { flex:1; min-height:0 }
-.pl-status.bad { color:var(--fail) }
-.pl-save { display:inline-flex }
+.pl-editor .cm-editor { flex:1; min-height:0; max-height:none }   /* fills the card, the status line sits at the bottom */
+.pl-st.good { color:var(--ok); border-color:var(--ok) } .pl-st.warn { color:var(--warning); border-color:var(--warning) } .pl-st.bad { color:var(--fail); border-color:var(--fail) }
+.pl-runs { display:grid; grid-template-columns:repeat(4, max-content); gap:2px 14px; font-size:12px; font-variant-numeric:tabular-nums }
+.pl-runs .st.good { color:var(--ok) } .pl-runs .st.warn { color:var(--warning) } .pl-runs .st.bad { color:var(--fail) }
+.pl-earlier { grid-column:1 / -1 }
+.pl-what { display:inline-flex; align-items:center; gap:6px; flex:none; min-width:0; max-width:45%; white-space:nowrap; overflow:hidden }
+.pl-save { display:inline-flex; width:112px; flex:none }
+.pl-save .pl-commit { flex:1; min-width:0; justify-content:center }
+.pl-save .pl-more { flex:none; width:28px }
 .pl-save .pl-commit:not(:only-child) { border-radius:5px 0 0 5px }
 .pl-save .pl-more { border-radius:0 5px 5px 0; padding:0 6px; border-left-color:var(--on-accent) }
 .pl-more .ic { width:12px; height:12px; transform:rotate(90deg) }
-.pl-peek { position:fixed; z-index:40; box-sizing:border-box; display:flex; flex-direction:column; gap:6px; padding:10px 12px; background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 10px 40px rgba(0,0,0,.4); pointer-events:none }
-.pl-peek-head { display:flex; align-items:baseline; gap:8px; min-width:0 }
-.pl-peek pre { margin:0; min-height:0; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; font-size:calc(12px * var(--fs)); background:var(--code-bg); border-radius:5px; padding:8px 10px }
-.pl-arrow { position:absolute; left:-7px; width:0; height:0; border-top:6px solid transparent; border-bottom:6px solid transparent; border-right:6px solid var(--accent) }
+/* the preview is the card itself, laid over the one on the page, so a click moves nothing */
+.pl-peek { position:fixed; z-index:25; box-sizing:border-box; margin:0; overflow:hidden; pointer-events:none }
+.pl-chip.more { gap:5px; border:1px solid var(--border) }
+.pl-arrow { position:fixed; z-index:26; width:9px; height:18px; background:var(--accent); clip-path:polygon(100% 0, 100% 100%, 0 50%); pointer-events:none }
+/* The calendar (calendar.js). Cells have no border: their own fill sets them apart. Accent, deeper with more payloads. */
+.pl-cal { flex:none; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:10px 12px }
+.pl-cal.mini { display:flex; align-items:center; gap:8px; padding:6px 10px }
+.pl-calhead, .pl-legend { gap:6px; flex-wrap:wrap }
+.pl-scroll { overflow-x:auto; overscroll-behavior:contain; touch-action:pan-x pan-y; padding:2px }
+.pl-grid { display:grid; grid-template-columns:28px repeat(53,12px); grid-template-rows:14px repeat(7,12px); gap:3px; width:max-content; margin:0 auto }
+.pl-grid.weeks { flex:1; min-width:0; width:auto; margin:0; grid-template-columns:repeat(53,minmax(0,1fr)); grid-template-rows:12px 12px 6px; gap:2px }
+.pl-mon, .pl-dow { font-size:10px; line-height:12px; color:var(--muted); white-space:nowrap }
+.pl-cell { width:12px; height:12px; min-width:0; min-height:0; padding:0; border:0; border-radius:3px; background:color-mix(in srgb, var(--text) 10%, var(--panel)); transform:none !important; filter:none !important }
+.pl-grid.weeks .pl-cell { width:100% }
+.pl-cell.l1 { background:color-mix(in srgb, var(--accent) 35%, var(--panel)) }
+.pl-cell.l2 { background:color-mix(in srgb, var(--accent) 56%, var(--panel)) }
+.pl-cell.l3 { background:color-mix(in srgb, var(--accent) 78%, var(--panel)) }
+.pl-cell.l4 { background:var(--accent) }
+.pl-cell.old { opacity:.45 }
+.pl-grid.dim button.pl-cell:not(.on) { opacity:.3 }
+button.pl-cell:focus-visible { outline:2px solid var(--text); outline-offset:1px }
+.pl-key { display:inline-block; flex:none }
+.pl-here { justify-self:center; align-self:start; width:8px; height:6px; background:var(--text); clip-path:polygon(50% 0, 100% 100%, 0 100%) }
+.pl-caltoggle { flex:none; width:24px; min-width:24px; height:24px; min-height:24px; padding:0 }
+.pl-caltoggle .ic { width:12px; height:12px }
+.pl-caltoggle[aria-expanded="true"] .ic { transform:rotate(90deg) }
+.pl-slot { flex:none; width:132px; min-width:0; display:flex; justify-content:flex-end }
+.pl-slot .chip { gap:4px; white-space:nowrap } .pl-slot .chip .ic { width:10px; height:10px }
+.pl-calhead .chip { background:transparent; cursor:pointer }
+.pl-calhead .chip[aria-pressed="true"] { border-color:var(--accent); color:var(--text) }
+@media (max-width:600px) { .pl-cal.mini { flex-wrap:wrap } .pl-what { order:-1; flex:1 1 100%; max-width:100% } .pl-slot { width:100% } .pl-slot:empty { display:none } .pl-grid.weeks { gap:1px } .pl-body { padding:8px; gap:8px } .pl-view { flex:none; min-height:420px } }
+/* The row the Payloads tab is showing everything under, and the line a pinned watch was found on. */
+.col-head.pl-scope, .fold.pl-scope { background:var(--code-bg); border-radius:6px; box-shadow:inset 0 0 0 1px var(--border) }
+.ed-mark { background:color-mix(in srgb, var(--accent) 24%, transparent); box-shadow:inset 3px 0 0 var(--accent) }
+.ed-mark { position:absolute; left:0; right:0; pointer-events:none }

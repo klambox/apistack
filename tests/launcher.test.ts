@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -20,6 +20,17 @@ describe("launcher", () => {
     expect(existsSync(join(dir, "collections"))).toBe(true);
     expect(run(["info"], dir)).toContain("Mine: 0 collection(s)");
     expect(() => run(["init", dir])).toThrow();
+  });
+
+  it("keeps run history out of git from the start, prints the payload schema and reports a payload that does not load", () => {
+    const dir = mkdtempSync(join(tmpdir(), "apistack-pl-"));
+    run(["init", dir]);
+    expect(readFileSync(join(dir, ".gitignore"), "utf8").split("\n")).toEqual(expect.arrayContaining(["history/", ".trash/*/history/"]));
+    expect(JSON.parse(run(["schema", "payload"])).$id).toBe("urn:apistack:schema:payload:1");
+    mkdirSync(join(dir, "payloads", "shop", "orders.create"), { recursive: true });
+    writeFileSync(join(dir, "payloads", "shop", "orders.create", "broken.yaml"), "name: only\n");
+    const failed = (() => { try { run(["info"], dir); return ""; } catch (e) { return String((e as { stdout?: string }).stdout); } })();
+    expect(failed).toContain("broken.yaml");
   });
 
   it("refuses to create a workspace inside this repository", () => {

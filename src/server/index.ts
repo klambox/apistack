@@ -305,7 +305,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             return send(200, { name: "apistack", version: p.version, description: p.description, author: p.author, license: p.license, source: "https://github.com/klambox/apistack", latest: releases()[0] });
           }
           case "GET /api/ui/collections": return send(200, await service.uiCollections());
-          case "GET /api/ui/payload-names": return send(200, service.humanPayloadNames());
+          case "GET /api/ui/payload-scope": return send(200, service.humanPayloadScope(q("collection"), q("folder")));
+          case "GET /api/ui/payload-index": return send(200, service.humanPayloadIndex());
           case "GET /api/ui/payloads": return send(200, service.humanPayloads(q("collection"), q("endpoint")));
           case "POST /api/ui/history/delete": { const b = await readJson(req); return send(200, service.humanDeleteHistory(str(b.collection, "collection"), str(b.endpoint, "endpoint"), str(b.id, "id"))); }
           case "POST /api/ui/history-keep": { const b = await readJson(req); return send(200, service.humanSaveHistoryKeep(Number(b.days))); }

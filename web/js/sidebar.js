@@ -4,9 +4,9 @@ import { openMenu } from "./popmenu.js";
 import { selectField } from "./dropdown.js";
 import { heldForEndpoint, onRunsChange } from "./history.js";
 import { layout, childFolders } from "./order.js";
-import { S, onTree, reload, select, setQuery, toggleOpen, envOf, visibleEnvs, collectionOf, colLabel, counterMode, isPinned, togglePin, unpinAll } from "./state.js";
+import { S, onTree, reload, select, setQuery, toggleOpen, envOf, visibleEnvs, collectionOf, colLabel, counterMode, isPinned, togglePin, unpinAll, selectScope } from "./state.js";
 import { counts, countTip } from "./counts.js";
-import { payloadNames } from "./payload-index.js";
+import { payloadNames, shownCount } from "./payload-index.js";
 import { statusKind, profileStatus, editCollection, shareRow } from "./auth.js";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
@@ -44,15 +44,16 @@ export function buildSidebar(root, workspaceName) {
       const open = q ? true : !!S.open[c.name];
       const env = envOf(c);
       const st = profileStatus(c, env?.id);
-      const head = el("div", { class: "col-head", draggable: "false", "data-name": c.name },
+      const scoped = (folder) => pl && S.scope?.collection === c.name && S.scope.folder === folder;
+      const head = el("div", { class: "col-head" + (scoped("") ? " pl-scope" : ""), draggable: "false", "data-name": c.name },
         el("span", { class: "grip only-wide", title: "Drag to reorder", draggable: "true",
           ondragstart: (e) => { dragFrom = c.name; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.name); },
           ondragend: () => { dragFrom = null; list.querySelectorAll(".drop-before,.drop-after").forEach((n) => n.classList.remove("drop-before", "drop-after")); } }, icon("grip")),
         el("button", { type: "button", class: "icon", style: "width:22px;height:22px", "aria-expanded": String(open), "aria-label": (open ? "Collapse " : "Expand ") + colLabel(c), title: (open ? "Collapse " : "Expand ") + colLabel(c), onclick: () => toggleOpen(c.name) }, el("span", { class: "caret" + (open ? " open" : "") }, icon("chevron"))),
-        el("span", { class: "name ell", onclick: () => toggleOpen(c.name), title: (c.title ? `${c.title} · ${c.name}` : c.name) + (c.description ? `\n${c.description}` : "") }, colLabel(c)),
+        el("span", { class: "name ell", onclick: () => (pl ? openScope(c.name, c.name) : toggleOpen(c.name)), title: (c.title ? `${c.title} · ${c.name}` : c.name) + (c.description ? `\n${c.description}` : "") }, colLabel(c)),
         overlay(iconButton("plus", "New endpoint in " + colLabel(c), () => newEndpoint(c.name))),
         // The status dot lives in the indicator column and an empty slot holds the action column, so the dot lines up with the counts below it.
-        ind(pl ? payloadChip(eps.reduce((n, e) => n + (e.payloads ?? 0), 0)) : st ? dot(statusKind(st.status), `${st.profile.name} in ${env?.name}: ${st.status.replaceAll("_", " ")}`) : null),
+        ind(pl ? payloadChip(eps.reduce((n, e) => n + shownCount(c, e), 0)) : st ? dot(statusKind(st.status), `${st.profile.name} in ${env?.name}: ${st.status.replaceAll("_", " ")}`) : null),
         collectionMore(c, idx, move));
       if (!pl) dropTarget(head, c.name, "");   // an endpoint dropped on the collection name goes to its top level
       head.addEventListener("dragover", (e) => {
@@ -84,6 +85,9 @@ export function buildSidebar(root, workspaceName) {
   onRunsChange(render);   // a run, a removed result or Clear changes the chips
   render();
 }
+
+/** A name clicked in the Payloads tab shows what is under it, and opens the row (the caret is what folds it). */
+function openScope(key, collection, folder = "") { S.open[key] = true; store.set("openCols", S.open); selectScope(collection, folder); }
 
 /** Every row ends in the same two fixed columns, so a count, a key, a status dot and a button line up down the whole list: the indicator column and the action column. */
 const ind = (...kids) => { const k = kids.filter(Boolean); return k.length ? el("span", { class: "ind" }, ...k) : null; };   // no element, no width, when there is nothing to show: a name keeps the room
@@ -221,7 +225,7 @@ function tree(c, eps, q) {
   for (const e of eps) for (let p = e.folder ?? ""; p; p = parentOf(p)) all.add(p);
   // On the Payloads tab the numbers are saved payloads, and a folder's is the sum of the rows under it.
   const pl = S.section === "payloads";
-  const stored = new Map(eps.map((e) => [e.id, e.payloads ?? 0]));
+  const stored = new Map(eps.map((e) => [e.id, pl ? shownCount(c, e) : 0]));   // narrowed by the search and the days chosen
   const mode = pl ? "payloads" : counterMode();
   const num = counts(eps, (id) => (pl ? stored.get(id) : heldForEndpoint(c.name, id)), pl ? "history" : mode);
   const lay = layout(eps, (id) => isPinned(c.name, id));
@@ -230,10 +234,10 @@ function tree(c, eps, q) {
     for (const p of childFolders(all, parent)) {
       const open = q ? true : !!S.open[folderKey(c, p)];
       const name = p.slice(p.lastIndexOf("/") + 1);
-      const foldRow = el("div", { class: "fold", style: `padding-left:${folderPad(depth)}` },
+      const foldRow = el("div", { class: "fold" + (pl && S.scope?.collection === c.name && S.scope.folder === p ? " pl-scope" : ""), style: `padding-left:${folderPad(depth)}` },
         el("button", { type: "button", class: "icon", style: "width:22px;height:22px", "aria-expanded": String(open), "aria-label": (open ? "Collapse " : "Expand ") + name, title: (open ? "Collapse " : "Expand ") + p, onclick: () => toggleOpen(folderKey(c, p)) },
           el("span", { class: "caret" + (open ? " open" : "") }, icon("chevron"))),
-        el("span", { class: "name ell", onclick: () => toggleOpen(folderKey(c, p)), title: p }, name),
+        el("span", { class: "name ell", onclick: () => (pl ? openScope(folderKey(c, p), c.name, p) : toggleOpen(folderKey(c, p))), title: p }, name),
         overlay(iconButton("plus", "New endpoint in " + p, () => newEndpoint(c.name, p))),
         ind(pl ? payloadChip(num.folder.get(p)) : countChip("folder", mode, num.folder.get(p))),
         pl ? null : folderMore(c, p));
@@ -258,7 +262,7 @@ function endpointRow(c, e, depth, pinnedRow = false, mode = "history", num = { e
   return el("div", { class: "ep-wrap" + (pinned ? " pinned" : ""), draggable: S.section === "payloads" ? "false" : "true",
     ondragstart: (ev) => { dragEp = { collection: c.name, id: e.id, folder: e.folder ?? "" }; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", e.id); ev.currentTarget.classList.add("dragging"); },
     ondragend: clearDrop },
-    el("button", { type: "button", class: "ep" + (e.role === "login" ? " login" : ""), style: `padding-left:${endpointPad(depth)}`, "aria-current": String(S.sel?.collection === c.name && S.sel?.endpoint === e.id), title: (e.summary ?? e.path) + (pinnedRow ? where : ""), onclick: () => { select(c.name, e.id); document.querySelector("aside.side")?.classList.remove("open"); } },
+    el("button", { type: "button", class: "ep" + (e.role === "login" ? " login" : ""), style: `padding-left:${endpointPad(depth)}`, "aria-current": String(!(S.section === "payloads" && S.scope) && S.sel?.collection === c.name && S.sel?.endpoint === e.id), title: (e.summary ?? e.path) + (pinnedRow ? where : ""), onclick: () => { select(c.name, e.id); document.querySelector("aside.side")?.classList.remove("open"); } },
       methodBadge(e.method), el("span", { class: "id ell" }, e.id), ind(e.role === "login" ? loginMark() : mode === "payloads" ? payloadChip(num.endpoint.get(e.id)) : countChip("endpoint", mode, num.endpoint.get(e.id)))),
     iconButton("pin", pinned ? `Unpin ${e.id}` : `Pin ${e.id} to the top`, () => togglePin(c.name, e.id), { "aria-pressed": String(pinned), class: "icon ep-pin act" }));
 }

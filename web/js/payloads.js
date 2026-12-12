@@ -1,88 +1,156 @@
 /**
  * The Payloads tab: the requests kept for one endpoint. The list sits under the endpoint tree in the left panel, the chosen one is shown
  * (and edited) in the middle. Besides the saved ones it lists what runs actually sent (history) and the examples written in the endpoint
- * file, both read only.
+ * file, both read only. A collection or folder row shows everything under it at once, and the calendar narrows any of these by day.
  */
-import { el, api, toast, icon, iconButton, store, accentFold } from "./dom.js";
+import { el, api, toast, icon, iconButton, store, accentFold, debounce } from "./dom.js";
 import { openModal, confirmRemove } from "./modal.js";
 import { openMenu } from "./popmenu.js";
 import { createEditor, sweepEditors } from "./editor.js";
-import { createRunner, loadDraft, differsFromDraft } from "./runner.js";
+import { attachWatchTools } from "./watch-editor.js";
+import { createRunner, payloadTools, loadDraft, differsFromDraft } from "./runner.js";
 import { methodBadge } from "./sidebar.js";
-import { setPayloadNames } from "./payload-index.js";
-import { S, onView, onTree, reload, setLeaveCheck, endpointOf, refreshAll } from "./state.js";
+import { setPayloadIndex, setPayloadRange, endpointText, searchTerm } from "./payload-index.js";
+import { S, onView, onTree, reload, setLeaveCheck, endpointOf, collectionOf, colLabel, select, refreshTree, envOf } from "./state.js";
+import { calendar } from "./calendar.js";
+import { filterChips, inRange, pinHit, shortDate as date, usedDays } from "./payload-days.js";
+import * as W from "./watch.js";
+import { PAGE, neighbour, pageLimit } from "./payload-chips.js";
 
 const KEYS = ["path_params", "query", "headers", "body"];
 const ui = { split: 1 / 3, keepOpen: false, epOpen: true, plOpen: true, ...store.get("payload.ui", {}) };
-const keepUi = () => store.set("payload.ui", ui);
+const keepUi = () => { store.set("payload.ui", ui); setPayloadRange(ui.range); };
+setPayloadRange(ui.range);
 const picks = store.get("payload.sel", {});
 
 let side = null, host = null;          // the left panel, and the middle of the page while this tab is up
-let P = null;                          // { key, collection, id, ep, data } of the endpoint on screen
+let P = null;                          // { key, collection, folder, scope, ep, sources, login, problems, keepDays } of what is on screen
+let defs = new Map();                  // endpoint definitions fetched for actions, by collection/endpoint
 let edit = null;                       // { id, hash, name, was, text, original, note, tags } while editing
 let editor = null;
-let namesRead = false;                 // read on opening the tab, and after a save or delete
+let indexSig = null;                   // the tree numbers the index was read at; null means read it again
 
 // ---------- data ----------
 const q = (o) => new URLSearchParams(o).toString();
 const active = () => S.section === "payloads";
-const keyOf = (sel) => (sel ? `${sel.collection}/${sel.endpoint}` : "");
+const scope = () => (S.scope && collectionOf(S.scope.collection) ? S.scope : null);
+/** What the person is looking at: one endpoint, or a collection or folder. */
+const keyNow = () => { const s = scope(); return s ? `${s.collection}//${s.folder}` : S.sel ? `${S.sel.collection}/${S.sel.endpoint}` : ""; };
+const under = (c, id, folder) => { const g = c.endpoints.find((e) => e.id === id)?.folder ?? ""; return !folder || g === folder || g.startsWith(folder + "/"); };
+/** The number the tree shows for it, to notice that something changed. */
+const countNow = () => {
+  if (!P?.scope) return endpointOf(P.collection, P.endpoint)?.payloads ?? 0;
+  const c = collectionOf(P.collection);
+  return c ? c.endpoints.filter((e) => under(c, e.id, P.folder)).reduce((n, e) => n + (e.payloads ?? 0), 0) : 0;
+};
+async function defOf(collection, endpoint) {
+  const k = `${collection}/${endpoint}`;
+  if (!defs.has(k)) defs.set(k, (await api(`/api/ui/endpoint?${q({ collection, id: endpoint })}`)).endpoint);
+  return defs.get(k);
+}
 
-async function refreshNames() { try { setPayloadNames(await api("/api/ui/payload-names")); } catch { /* the search then matches endpoints only */ } }
+const countsNow = () => S.cols.map((c) => c.endpoints.map((e) => e.payloads ?? 0).join()).join(";");
+/** Every chip of every endpoint, for the tree: what a search finds and what a range of days leaves. */
+async function refreshIndex() {
+  indexSig = countsNow();
+  try {
+    const all = await api("/api/ui/payload-index");
+    setPayloadIndex(Object.fromEntries(Object.entries(all).map(([k, chips]) => [k, chips.map((c) => (c.at ? { ...c, name: when(c.at) } : c))])));
+    refreshTree();
+  } catch { /* the tree then shows totals and the search matches endpoints only */ }
+}
 
 async function load() {
-  const sel = S.sel, key = keyOf(sel);
-  if (!sel) { P = null; return draw(); }
-  const [source, data] = await Promise.all([
-    api(`/api/ui/endpoint?${q({ collection: sel.collection, id: sel.endpoint })}`),
-    api(`/api/ui/payloads?${q({ collection: sel.collection, endpoint: sel.endpoint })}`),
-  ]);
-  if (keyOf(S.sel) !== key || !active()) return;   // the person moved on while we waited
+  const key = keyNow(), s = scope(), sel = S.sel;
+  if (!key) { P = null; return draw(); }
+  let next;
+  if (s) {
+    const data = await api(`/api/ui/payload-scope?${q({ collection: s.collection, folder: s.folder })}`);
+    next = { key, collection: s.collection, folder: s.folder, scope: true, sources: data.endpoints, login: false, problems: data.endpoints.flatMap((e) => e.problems), keepDays: data.keep_days };
+  } else {
+    defs.delete(`${sel.collection}/${sel.endpoint}`);
+    const [ep, data] = await Promise.all([defOf(sel.collection, sel.endpoint), api(`/api/ui/payloads?${q({ collection: sel.collection, endpoint: sel.endpoint })}`)]);
+    next = { key, collection: sel.collection, endpoint: sel.endpoint, ep, sources: [{ ...data, id: sel.endpoint, method: ep.method, path: ep.path }], login: data.login, problems: data.problems, keepDays: data.keep_days };
+  }
+  if (keyNow() !== key || !active()) return;   // the person moved on while we waited
   if (P?.key !== key) edit = null;
-  P = { key, collection: sel.collection, id: sel.endpoint, ep: source.endpoint, data };
+  P = next;
   draw();
 }
 const loadSoon = () => load().catch((e) => { P = null; host?.replaceChildren(el("div", { class: "empty" }, e.message)); });
 
-const MANY = 60;                        // chips drawn before "show all"
-let showAll = "";                       // the endpoint whose list was opened in full
+let page = { key: "", limit: PAGE };    // how many chips of the list on screen are drawn
+const judged = new Map();               // what the check said about a text, so a redraw does not show a blank line first
+const clock = (d) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 function when(at) {
-  const d = new Date(at), time = d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${time.slice(0, 5)}`;
+  const d = new Date(at);
+  return d.toDateString() === new Date().toDateString() ? clock(d) : `${date(d)} ${clock(d)}`;
 }
+const full = (at) => `${date(new Date(at))} ${clock(new Date(at))}`;
 const tone = (run) => (!run ? "" : run.status === 0 || run.status >= 500 ? "bad" : run.status >= 400 ? "warn" : "good");
 const answer = (run) => (run.status ? `answered ${run.status}` : "got no answer");
-const by = (run) => (run.actor === "agent" ? "your AI" : "you");
+const by = (run) => (run.actor === "agent" ? "agent" : "you");
 const lastUse = (it) => [it.last_run?.at, it.updated_at].filter(Boolean).sort().pop() ?? "";
+const titleOf = (it) => (it.kind === "history" ? `History ${when(it.last_run.at)}` : it.name);
+const statusChip = (it) => (it.last_run ? el("span", { class: "chip pl-st " + tone(it.last_run) }, String(it.last_run.status || "no answer")) : el("span", { class: "chip" }, "never run"));
 const about = (it) => {
-  if (it.kind === "example") return "Example written in the endpoint file (change it in API Docs, or clone it here)";
-  const ran = it.last_run ? `${when(it.last_run.at)} · ${it.last_run.env} · ${answer(it.last_run)} · sent by ${by(it.last_run)}` : "";
-  if (it.kind === "history") return `${it.last_run.env} · ${answer(it.last_run)} · sent by ${by(it.last_run)} · ${it.runs} run${it.runs === 1 ? "" : "s"}`;   // the name beside it is the time
-  return `saved by ${it.saved_by === "ai" ? "your AI" : "you"} ${when(it.updated_at)} · ${ran ? `last run ${ran}` : "not run yet"}`;
+  if (it.kind === "example") return "in the endpoint file · change it in API Docs, or clone it here";
+  if (it.last_run) return `${full(it.last_run.at)} · ${it.last_run.env} · ${by(it.last_run)}`;
+  return `saved ${date(new Date(it.updated_at))}${it.saved_by === "ai" ? " by your AI" : ""}`;
 };
-
-/** Saved payloads and history together, most recently used on top, then the file's examples. */
+/** The newest runs, one per line: when, what came back, where, who. */
+function runList(it) {
+  const runs = it.recent ?? [];
+  if (!runs.length) return it.kind === "saved" ? el("div", { class: "hint" }, `Never run · saved ${date(new Date(it.updated_at))}`) : null;
+  const earlier = it.uses.length - runs.length;
+  return el("div", { class: "pl-runs" }, ...runs.flatMap((r) => [el("span", {}, full(r.at)), el("span", { class: "st " + tone(r) }, String(r.status || "none")), el("span", { class: "hint" }, r.env), el("span", { class: "hint" }, by(r))]),
+    ...(earlier > 0 ? [el("span", { class: "hint pl-earlier" }, `and ${earlier} earlier run${earlier === 1 ? "" : "s"}`)] : []));
+}
+/**
+ * Saved payloads and history together, most recently used on top, then the file's examples. A chip's id carries its endpoint: two
+ * endpoints can have the same history entry (an empty request), and every action goes to the chip's own endpoint.
+ */
 function items() {
   if (!P) return [];
-  const ex = P.data.examples;
-  return [
-    ...[
-      ...P.data.payloads.map((p) => ({ ...p, kind: "saved" })),
-      ...P.data.history.map((h) => ({ ...h, id: `history:${h.id}`, entry: h.id, kind: "history", name: when(h.last_run.at) })),
-    ].sort((a, b) => lastUse(b).localeCompare(lastUse(a))),
-    ...ex.map((request, i) => ({ id: `example:${i}`, kind: "example", name: ex.length > 1 ? `Example ${i + 1}` : "Example", request })),
-  ];
+  const used = [], examples = [];
+  for (const s of P.sources) {
+    const own = { collection: P.collection, endpoint: s.id, method: s.method, path: s.path };
+    for (const p of s.payloads) used.push({ ...p, ...own, id: `${s.id}/${p.id}`, pid: p.id, kind: "saved", content: `${s.id}/${p.entry}` });
+    for (const h of s.history) used.push({ ...h, ...own, id: `${s.id}/history:${h.id}`, entry: h.id, kind: "history", content: `${s.id}/${h.id}`, name: when(h.last_run.at) });
+    s.examples.forEach((request, i) => examples.push({ ...own, id: `${s.id}/example:${i}`, kind: "example", name: s.examples.length > 1 ? `Example ${i + 1}` : "Example", request, uses: [] }));
+  }
+  return [...used.sort((a, b) => lastUse(b).localeCompare(lastUse(a))), ...examples];
 }
-const picked = () => { const list = items(); return list.find((x) => x.id === picks[P?.key]) ?? list[0]; };
+const picked = () => { const list = inRange(items(), ui.range); return list.find((x) => x.id === picks[P?.key]) ?? list[0]; };
 const pick = (id) => { picks[P.key] = id; store.set("payload.sel", picks); };
+
+// ---------- pinned watches ----------
+/** The pinned watches as pinHit wants them, in the order the Watch panel lists them. */
+const pins = () => W.watches().filter((w) => w.pinned).map((w) => ({ name: W.keyOf(w.path), endpoint: w.endpoint }));
+const pinKey = () => JSON.stringify(W.watches().filter((x) => x.pinned).map((w) => [w.path, w.value]));
+let pinsDrawn = "";
 
 // ---------- unsaved edits ----------
 const dirty = () => !!edit && (edit.text !== edit.original || edit.name !== edit.was);
-const askDiscard = () => new Promise((resolve) => confirmRemove({
-  title: "Discard unsaved changes?", action: "Discard", keep: "Keep editing",
-  text: "Your changes to this payload are dropped. Saved payloads are not touched.",
-  run: () => { edit = null; setLeaveCheck(null); resolve(true); }, onKeep: () => resolve(false),
-}));
+/** Keep editing, keep the changes as a new payload, or drop them. Resolves true when the person may move on. */
+const askDiscard = () => new Promise((resolve) => {
+  const p = parsed(edit.text);
+  let answered = false;
+  const answer_ = (go) => { answered = true; resolve(go); };
+  openModal({
+    title: "Leave these changes?",
+    body: el("p", {}, `"${edit.name || "New payload"}" has changes that are not saved. Saved payloads and history are not touched.`),
+    onClose: () => { if (!answered) resolve(false); },
+    actions: ({ close }) => [
+      el("button", { type: "button", class: "safe", onclick: close }, "Keep editing"),
+      el("button", { type: "button", disabled: p.error ? true : null, title: p.error ?? "", onclick: () => {
+        answered = true; close();
+        askName(edit.name ? `${edit.name} copy` : "", async (name) => { await send({ request: p.value, note: edit.note, tags: edit.tags, name }); resolve(true); }, () => resolve(false));
+      } }, "Save as new…"),
+      el("button", { type: "button", class: "danger", onclick: () => { edit = null; setLeaveCheck(null); answer_(true); close(); } }, "Discard changes"),
+    ],
+  });
+});
 function stopEditing() { edit = null; setLeaveCheck(null); }
 /** Anything that would replace the text on screen goes through here first. */
 async function leaveThen(then) {
@@ -91,7 +159,8 @@ async function leaveThen(then) {
 }
 function startEditing(from) {
   const text = JSON.stringify(from.request, null, 2);
-  edit = { id: from.id, hash: from.hash, name: from.name, was: from.name, note: from.note, tags: from.tags, text, original: from.id ? text : "", source: from.source };
+  const { collection, endpoint, method, path } = from;
+  edit = { owner: { collection, endpoint, method, path }, id: from.pid, hash: from.hash, name: from.name, was: from.name, note: from.note, tags: from.tags, text, original: from.pid ? text : "", source: from.source };
   setLeaveCheck({ dirty, ask: askDiscard });
   draw();
   editor?.focus?.();
@@ -108,21 +177,24 @@ const parsed = (text) => {
 };
 
 async function send(body) {
-  const r = await api("/api/ui/payload/save", { collection: P.collection, endpoint: P.id, ...body });
-  stopEditing(); pick(r.id);
-  await reload({ force: true }); await refreshNames(); await load();
+  const { collection, endpoint } = edit.owner;
+  const r = await api("/api/ui/payload/save", { collection, endpoint, ...body });
+  stopEditing(); ui.range = null; keepUi(); refreshTree(); pick(`${endpoint}/${r.id}`);   // a payload just saved has not run: a date range would hide it
+  await reload({ force: true }); await refreshIndex(); await load();
   toast("Payload saved", "ok");
 }
 
-function askName(initial, then) {
+function askName(initial, then, onCancel) {
+  let saved = false;
   const name = el("input", { value: initial, placeholder: "e.g. Name only", autocomplete: "off", "aria-label": "Name" });
   const err = el("div", { class: "chip fail hidden", style: "height:auto;white-space:normal;border-radius:6px" });
   const save = async (close) => {
     if (!name.value.trim()) return name.focus();
-    try { await then(name.value.trim()); close(); } catch (e) { err.textContent = e.message; err.classList.remove("hidden"); }
+    try { await then(name.value.trim()); saved = true; close(); } catch (e) { err.textContent = e.message; err.classList.remove("hidden"); }
   };
   openModal({
     title: "Save payload",
+    onClose: () => { if (!saved) onCancel?.(); },
     body: [el("label", { class: "field" }, el("span", {}, "Name"), name),
       el("p", { class: "hint" }, "Saved exactly as written, in your workspace files. Your AI can read them, passwords included."), err],
     actions: ({ close }) => [el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "button", class: "primary", onclick: () => save(close) }, "Save")],
@@ -144,10 +216,14 @@ async function save(asNew = false) {
 
 const newPayload = () => leaveThen(() => {
   const skeleton = createRunner({ collection: P.collection, ep: P.ep }).skeleton();
-  startEditing({ name: "", request: Object.fromEntries(Object.entries(skeleton).filter(([, v]) => v !== undefined)) });
+  const { method, path } = P.ep;
+  startEditing({ collection: P.collection, endpoint: P.endpoint, method, path, name: "", request: Object.fromEntries(Object.entries(skeleton).filter(([, v]) => v !== undefined)) });
 });
 // A history entry has no name of its own, so its copy starts as a new payload.
-const clone = (it) => leaveThen(() => startEditing(it.kind === "history" ? { name: "", request: it.request } : { name: `${it.name} copy`, request: it.request, note: it.note, tags: it.tags, source: it.id }));
+const clone = (it) => leaveThen(() => {
+  const own = { collection: it.collection, endpoint: it.endpoint, method: it.method, path: it.path, request: it.request };
+  startEditing(it.kind === "history" ? { ...own, name: "" } : { ...own, name: `${it.name} copy`, note: it.note, tags: it.tags, source: it.id });
+});
 
 function removeHistory(it) {
   confirmRemove({
@@ -155,8 +231,8 @@ function removeHistory(it) {
     text: `This request and ${it.runs === 1 ? "its run" : `all ${it.runs} runs of it`} are removed for good, not moved to .trash. Saved payloads stay; one with the same content no longer shows as run. Run results are not touched.`,
     run: async () => {
       try {
-        await api("/api/ui/history/delete", { collection: P.collection, endpoint: P.id, id: it.entry });
-        await reload({ force: true }); await load();
+        await api("/api/ui/history/delete", { collection: it.collection, endpoint: it.endpoint, id: it.entry });
+        await reload({ force: true }); await refreshIndex(); await load();
         toast("Deleted from history", "ok");
       } catch (e) { toast(e.message, "fail"); }
     },
@@ -164,16 +240,18 @@ function removeHistory(it) {
 }
 
 async function openInDocs(it) {
-  const runner = createRunner({ collection: P.collection, ep: P.ep });
+  const { collection, endpoint } = it;
+  const runner = createRunner({ collection, ep: await defOf(collection, endpoint) });
   // What the person typed in API Docs and has not sent is theirs: it is never replaced without asking.
-  if (differsFromDraft({ collection: P.collection, endpoint: P.id, env: runner.env, request: it.request, form: runner.useForm ?? false })) {
+  if (differsFromDraft({ collection, endpoint, env: runner.env, request: it.request, form: runner.useForm ?? false })) {
     const ok = await new Promise((resolve) => confirmRemove({
       title: "Replace your text in API Docs?", action: "Replace", keep: "Keep mine",
       text: "API Docs already holds other text for this endpoint. Loading this payload replaces it.", run: () => resolve(true), onKeep: () => resolve(false),
     }));
     if (!ok) return;
   }
-  loadDraft({ collection: P.collection, endpoint: P.id, env: runner.env, request: it.request, form: runner.useForm ?? false });
+  loadDraft({ collection, endpoint, env: runner.env, request: it.request, form: runner.useForm ?? false });
+  if (P.scope) await select(collection, endpoint);
   document.querySelector('nav.tabs [data-tab="docs"]')?.click();
   toast("Payload loaded", "ok");
 }
@@ -184,34 +262,49 @@ function remove(it) {
     text: `"${it.name}" is moved to .trash in the workspace and deleted from there after 30 days. The endpoint and its other payloads are not touched.`,
     run: async () => {
       try {
-        await api("/api/ui/payload/delete", { collection: P.collection, endpoint: P.id, id: it.id });
-        await reload({ force: true }); await refreshNames(); await load();
+        await api("/api/ui/payload/delete", { collection: it.collection, endpoint: it.endpoint, id: it.pid });
+        await reload({ force: true }); await refreshIndex(); await load();
         toast("Payload deleted", "ok");
       } catch (e) { toast(e.message, "fail"); }
     },
   });
 }
 
-// ---------- the large preview of a chip, over the middle of the page ----------
-let peek = null, peekWait = 0;
-function hidePeek() { clearTimeout(peekWait); peek?.remove(); peek = null; }
+// ---------- the preview of a chip: the card a click would open, laid over the one on the page ----------
+let peek = null, peekCode = null, peekWait = 0;
+function hidePeek() { clearTimeout(peekWait); peekCode?.destroy(); peek?.remove(); document.querySelector(".pl-arrow")?.remove(); peek = peekCode = null; }
 function showPeek(it, chip) {
   hidePeek();
-  if (!host || getComputedStyle(side).position === "fixed") return;   // the narrow drawer covers the page
-  const r = host.getBoundingClientRect(), c = chip.getBoundingClientRect();
-  peek = el("div", { class: "pl-peek" },
-    el("div", { class: "pl-peek-head" }, el("b", { class: "ell" }, it.name), el("span", { class: "hint" }, about(it))),
-    it.note ? el("div", { class: "hint" }, it.note) : null,
-    el("pre", { class: "mono" }, JSON.stringify(it.request, null, 2)));
+  const card = host?.querySelector(".pl-view");
+  // The selected chip is on the page already. In the narrow drawer the page is covered.
+  if (!card || chip.getAttribute("aria-pressed") === "true" || getComputedStyle(side).position === "fixed") return;
+  const r = card.getBoundingClientRect(), c = chip.getBoundingClientRect();
+  const line = el("div", { class: "row pl-vhead" }), holder = el("div", { class: "pl-editor" });
+  const actions = el("span", { class: "row pl-acts ep-actions" });
+  viewHead(line, actions, it);
+  peek = el("section", { class: "pl-card pl-view pl-peek", "aria-hidden": "true", inert: "" }, line, holder, runList(it));
+  Object.assign(peek.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
   const arrow = el("div", { class: "pl-arrow" });
-  peek.append(arrow);
-  document.body.append(peek);
-  Object.assign(peek.style, { left: `${r.left + 12}px`, width: `${r.width - 24}px`, top: `${r.top + 8}px`, maxHeight: `${innerHeight - r.top - 20}px` });
-  arrow.style.top = `${Math.max(12, Math.min(peek.offsetHeight - 16, c.top + c.height / 2 - r.top - 8 - 6))}px`;
+  document.body.append(peek, arrow);
+  peekCode = createEditor(holder, { doc: JSON.stringify(it.request, null, 2), readOnly: true, status: judged.get(textKey(it))?.text || "Valid JSON." });
+  codeFor(it).judge(peekCode, false);
+  const hit = pinHit(peekCode.value, pins());
+  if (hit) peekCode.markLine(hit.line);
+  Object.assign(arrow.style, { left: `${r.left - 9}px`, top: `${Math.max(r.top + 12, Math.min(r.bottom - 12, c.top + c.height / 2)) - 9}px` });
 }
 addEventListener("keydown", (e) => { if (e.key === "Escape") hidePeek(); });
 
 // ---------- left panel ----------
+let folding = null;   // the fold waiting for the pointer to leave the panel
+function dropFold() { if (folding) side?.removeEventListener("pointerleave", folding); folding = null; }
+/** Folding the endpoint list moves the chips up. Under a mouse that would pull the next chip away, so it waits for the pointer to leave. */
+function foldEndpoints(mouse) {
+  dropFold();
+  const fold = () => { folding = null; if (ui.keepOpen) return; ui.epOpen = false; ui.plOpen = true; keepUi(); layout(); };
+  if (!ui.epOpen || !mouse || !side.matches(":hover")) return fold();
+  folding = fold;
+  side.addEventListener("pointerleave", folding, { once: true });
+}
 let epHead, split, section, flow, count, keepBtn, epName;
 function layout() {
   side.style.setProperty("--split", String(ui.split));
@@ -221,7 +314,7 @@ function layout() {
   section.firstChild.setAttribute("aria-expanded", String(ui.plOpen));
   split.setAttribute("aria-valuenow", String(Math.round(ui.split * 100)));
   keepBtn.setAttribute("aria-pressed", String(ui.keepOpen));
-  keepBtn.title = keepBtn.ariaLabel = ui.keepOpen ? "The endpoint list stays open. Click to fold it when you pick a payload" : "Keep the endpoint list open";
+  keepBtn.title = keepBtn.ariaLabel = ui.keepOpen ? "The endpoint list stays open. Click to let it fold after you pick a payload" : "Keep the endpoint list open";
 }
 const setSplit = (v) => { ui.split = Math.min(0.75, Math.max(0.15, v)); ui.epOpen = ui.plOpen = true; layout(); };
 
@@ -229,9 +322,9 @@ export function buildPayloadPanel(aside) {
   side = aside;
   const list = side.querySelector(".side-list");
   epName = el("span", { class: "pl-cur ell" });
-  epHead = el("button", { type: "button", class: "pl-h", onclick: () => { ui.epOpen = !ui.epOpen; if (!ui.epOpen) ui.plOpen = true; keepUi(); layout(); } },
+  epHead = el("button", { type: "button", class: "pl-h", onclick: () => { dropFold(); ui.epOpen = !ui.epOpen; if (!ui.epOpen) ui.plOpen = true; keepUi(); layout(); } },
     el("span", { class: "pl-caret" }, icon("chevron")), el("span", {}, "Endpoints"), epName);
-  keepBtn = iconButton("keepopen", "Keep the endpoint list open", () => { ui.keepOpen = !ui.keepOpen; if (ui.keepOpen) ui.epOpen = true; keepUi(); layout(); });
+  keepBtn = iconButton("keepopen", "Keep the endpoint list open", () => { dropFold(); ui.keepOpen = !ui.keepOpen; if (ui.keepOpen) ui.epOpen = true; keepUi(); layout(); });
   count = el("span", { class: "hint" });
   flow = el("div", { class: "pl-flow scroll", onscroll: hidePeek, onmouseleave: hidePeek });
   const plHead = el("button", { type: "button", class: "pl-h", onclick: () => { ui.plOpen = !ui.plOpen; if (!ui.plOpen) ui.epOpen = true; keepUi(); layout(); } },
@@ -252,20 +345,28 @@ export function buildPayloadPanel(aside) {
   layout();
   onTree(() => {
     if (!active()) return;
+    if (indexSig !== null && indexSig !== countsNow()) refreshIndex();
     drawPanel();
     // Someone else (the AI, another window) added or removed a payload: fetch again, unless that would replace text being edited.
-    if (P && !edit && (endpointOf(P.collection, P.id)?.payloads ?? 0) !== items().length) loadSoon();
+    if (P && !edit && countNow() !== items().length) loadSoon();
   });
 }
 
+/** The chips left by the days chosen and the search, the same rule the tree's numbers follow. */
+function visible(chips) {
+  const term = searchTerm();
+  const endpointHit = (x) => { const c = collectionOf(x.collection), e = endpointOf(x.collection, x.endpoint); return !!c && !!e && endpointText(c, e).includes(term); };
+  return filterChips(chips, { range: ui.range, term, fold: accentFold, endpointHit });
+}
+
 function chip(it) {
-  const b = el("button", { type: "button", class: `pl-chip ${it.kind} ${tone(it.last_run)}`, "aria-label": `${it.kind} ${it.name}${it.last_run ? `, ${answer(it.last_run)}` : ""}`, "aria-pressed": String(picked()?.id === it.id && !(edit && !edit.id)),
+  const b = el("button", { type: "button", class: `pl-chip ${it.kind} ${tone(it.last_run)}`, "data-id": it.id, "aria-label": `${it.kind} ${it.name}${it.last_run ? `, ${answer(it.last_run)}` : ""}`, "aria-pressed": String(picked()?.id === it.id && !(edit && !edit.id)),
     onmouseenter: () => { if (matchMedia("(hover:hover)").matches) peekWait = setTimeout(() => showPeek(it, b), peek ? 0 : 150); },
     onmouseleave: () => clearTimeout(peekWait),
     onfocus: () => { if (b.matches(":focus-visible")) showPeek(it, b); }, onblur: hidePeek,
-    onclick: () => { hidePeek(); leaveThen(() => {
+    onclick: (ev) => { hidePeek(); const mouse = ev.detail > 0 && matchMedia("(hover:hover)").matches; leaveThen(() => {
       pick(it.id); draw(); side.classList.remove("open");
-      if (!ui.keepOpen) { ui.epOpen = false; ui.plOpen = true; keepUi(); layout(); }
+      if (!ui.keepOpen) foldEndpoints(mouse);
     }); } }, icon({ example: "seal", history: "clock", saved: "person" }[it.kind]), el("span", { class: "ell" }, it.name));
   return b;
 }
@@ -273,28 +374,63 @@ function chip(it) {
 function drawPanel() {
   if (!active()) return;
   hidePeek();
-  const e = S.sel && endpointOf(S.sel.collection, S.sel.endpoint);
-  epName.replaceChildren(...(e ? [methodBadge(e.method), " ", e.id] : []));
-  if (!P || P.key !== keyOf(S.sel)) { count.textContent = ""; flow.replaceChildren(el("div", { class: "hint" }, S.sel ? "Loading…" : "Select an endpoint.")); return; }
-  const all = items();
-  // A search that found this endpoint shows all of it; one that only a payload matches narrows the list to those.
-  const term = accentFold(S.q.trim());
-  const epHit = !term || !e || accentFold(`${e.id} ${e.method} ${e.path} ${e.summary ?? ""}`).includes(term);
-  const shown = epHit ? all : all.filter((x) => accentFold(x.name).includes(term));
-  count.textContent = all.length ? String(all.length) : "";   // every chip, like the number on the row
-  const add = P.data.login ? null : el("button", { type: "button", class: "pl-chip add", title: "New payload", "aria-label": "New payload", onclick: () => { side.classList.remove("open"); newPayload(); } }, icon("plus"));
-  const cut = shown.length > MANY && showAll !== P.key && !term ? shown.slice(0, MANY) : shown;
-  const more = cut.length < shown.length ? el("button", { type: "button", class: "pl-chip", onclick: () => { showAll = P.key; drawPanel(); } }, `Show all ${shown.length}`) : null;
+  const s = scope(), e = !s && S.sel && endpointOf(S.sel.collection, S.sel.endpoint);
+  epName.replaceChildren(...(s ? [s.folder || colLabel(collectionOf(s.collection))] : e ? [methodBadge(e.method), " ", e.id] : []));
+  if (!P || P.key !== keyNow()) { count.textContent = ""; flow.replaceChildren(el("div", { class: "hint" }, keyNow() ? "Loading…" : "Select an endpoint.")); return; }
+  const every = items(), any = every.length, shown = visible(every);
+  const term = searchTerm();
+  count.textContent = !any ? "" : shown.length < any ? `${shown.length} of ${any}` : String(any);   // "4 of 22" when a search or days narrow the list
+  const legend = host?.querySelector(".pl-legend .hint");
+  if (legend) legend.textContent = legend.textContent.replace(/· \d+ payload/, `· ${shown.length} payload`);
+  const add = P.login || P.scope ? null : el("button", { type: "button", class: "pl-chip add", title: "New payload", "aria-label": "New payload", onclick: () => { side.classList.remove("open"); newPayload(); } }, icon("plus"));
+  if (page.key !== P.key) page = { key: P.key, limit: PAGE };
+  const current = edit ? null : picked();
+  page.limit = pageLimit(page.limit, current ? shown.findIndex((x) => x.id === current.id) : -1);
+  const cut = shown.slice(0, page.limit);
+  const more = cut.length < shown.length ? el("button", { type: "button", class: "pl-chip more", onclick: () => { loadMore(); flow.querySelectorAll(".pl-chip[data-id]")[cut.length]?.focus(); } },
+    "Load more", el("span", { class: "hint" }, String(shown.length - cut.length))) : null;
   flow.replaceChildren(...[add, ...cut.map(chip), more].filter(Boolean),
-    ...(shown.length ? [] : [el("div", { class: "hint" }, P.data.login ? "A login endpoint has no payloads." : all.length ? "Nothing matches the search." : "No payloads yet. Add one with +.")]));
+    ...(shown.length ? [] : [el("div", { class: "hint pl-none" }, P.login ? "A login endpoint has no payloads." : any ? "Nothing matches the filters." : P.scope ? "No payloads under here yet." : "Run this endpoint in API Docs, or save a payload there.")]));
 }
+
+function loadMore() { page.limit += PAGE; drawPanel(); }
+
+// ---------- the arrow keys move the selection ----------
+let drawSoonTimer = 0;
+/** A held key passes many chips: the list follows each one, the page is drawn once they stop. */
+const drawMainSoon = () => { clearTimeout(drawSoonTimer); drawSoonTimer = setTimeout(drawMain, 90); };
+function onArrow(e) {
+  if (!active() || !P || edit || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !/^Arrow(Left|Right|Up|Down)$/.test(e.key)) return;
+  // Only from the list itself or from nothing in particular: an editor, a search box, the calendar and the split keep their own arrows.
+  if (e.target !== document.body && !flow.contains(e.target)) return;
+  if (!flow.offsetParent || document.querySelector('.overlay, [role="menu"]')) return;
+  let chips = [...flow.querySelectorAll(".pl-chip[data-id]")];
+  const from = chips.findIndex((c) => c.getAttribute("aria-pressed") === "true");
+  if (from < 0) return;   // nothing is selected, so the key is not ours
+  e.preventDefault();
+  let to = neighbour(chips.map((c) => c.getBoundingClientRect()), from, e.key);
+  if (to === null && (e.key === "ArrowRight" || e.key === "ArrowDown") && flow.querySelector(".pl-chip.more")) {
+    loadMore();
+    chips = [...flow.querySelectorAll(".pl-chip[data-id]")];
+    to = neighbour(chips.map((c) => c.getBoundingClientRect()), from, e.key);
+  }
+  if (to === null) return;
+  hidePeek();
+  chips[from].setAttribute("aria-pressed", "false");
+  chips[to].setAttribute("aria-pressed", "true");
+  pick(chips[to].dataset.id);
+  chips[to].focus({ preventScroll: true });
+  chips[to].scrollIntoView({ block: "nearest" });
+  drawMainSoon();
+}
+addEventListener("keydown", onArrow);
 
 // ---------- middle of the page ----------
 export function renderPayloads(root) {
-  if (!namesRead) { namesRead = true; refreshNames().then(() => refreshAll()); }
+  if (indexSig === null) refreshIndex();
   host = root;
-  if (!S.sel) { P = null; root.replaceChildren(el("div", { class: "empty" }, "Select an endpoint on the left to see its payloads.")); drawPanel(); return; }
-  if (P?.key !== keyOf(S.sel)) { edit = null; P = null; root.replaceChildren(el("div", { class: "empty" }, "Loading…")); drawPanel(); }
+  if (!keyNow()) { P = null; root.replaceChildren(el("div", { class: "empty" }, "Select an endpoint on the left to see its payloads.")); drawPanel(); return; }
+  if (P?.key !== keyNow()) { edit = null; P = null; root.replaceChildren(el("div", { class: "empty" }, "Loading…")); drawPanel(); }
   else draw();
   loadSoon();
 }
@@ -306,25 +442,35 @@ function saveSlot(main, more) {
 function drawMain() {
   if (!host || !active() || !P) return;
   const it = edit ? null : picked();
-  const title = el("div", { class: "title" }, methodBadge(P.ep.method), el("h2", { class: "ell" }, P.ep.path), el("span", { class: "hint mono ell" }, P.id));
-  const actions = el("div", { class: "ep-actions" });
+  const actions = el("span", { class: "row pl-acts ep-actions" });
   const body = el("div", { class: "pl-body" });
-  host.replaceChildren(el("div", { class: "ep-head" }, title, actions), body);
+  const view = el("section", { class: "pl-card pl-view" });
+  const scrolled = host.querySelector(".pl-body")?.scrollTop ?? 0;
+  host.replaceChildren(body);
   sweepEditors(); editor = null;
 
-  if (P.data.login) return body.append(el("div", { class: "empty" }, "A login endpoint has no payloads: its request holds a password, which is never stored."));
-  if (P.data.problems.length) body.append(el("div", { class: "chip fail", style: "height:auto;white-space:normal;border-radius:6px" }, P.data.problems.join("; ")));
-  if (!edit && !it) return body.append(el("div", { class: "empty" }, "Add a payload with + on the left, or save one your AI can reuse."));
+  if (P.login) { view.append(el("div", { class: "empty" }, "A login endpoint has no payloads: its request holds a password, which is never stored.")); return body.append(view); }
+  if (P.problems.length) body.append(el("div", { class: "chip fail", style: "height:auto;white-space:normal;border-radius:6px" }, P.problems.join("; ")));
+  body.append(calendarFor(it), view);
+  if (!edit && !it) return view.append(el("div", { class: "empty" }, items().length ? "Nothing matches the filters." : P.scope ? "No payloads under here yet." : "Add a payload with +, or run this endpoint in API Docs."));
 
-  const status = el("div", { class: "hint pl-status", role: "status" });
-  const line = el("div", { class: "row pl-line" });
+  const line = el("div", { class: "row pl-vhead" });
   const holder = el("div", { class: "pl-editor" });
-  body.append(line, holder, status);
+  // Whose endpoint the text belongs to: in a collection or folder view that is not the one the page is on.
+  const owner = edit ? edit.owner : it;
+  // While editing, what ran stays in sight: the status and the runs are those of the payload being changed (a draft has none).
+  const shownNow = edit ? items().find((x) => x.kind === "saved" && x.id === `${edit.owner.endpoint}/${edit.id}`) : it;
+  view.append(line, holder);
+  if (shownNow) { const runs = runList(shownNow); if (runs) view.append(runs); }
   let sync = () => {};
+  const code = codeFor(owner);
+  let mine = null;
+  const judge = () => code.judge(mine, !!edit);
+  const judgeSoon = debounce(judge, 350);
 
   if (edit) {
     const name = edit.id ? el("input", { class: "pl-name", value: edit.name, "aria-label": "Name", oninput: (e) => { edit.name = e.target.value; sync(); } }) : el("b", {}, edit.source ? edit.name : "New payload");
-    line.append(name, el("span", { class: "chip warn" }, "editing"));
+    line.append(...[name, P.scope ? el("span", { class: "hint mono" }, edit.owner.endpoint) : null, shownNow ? statusChip(shownNow) : null, el("span", { class: "hint ell" }, shownNow ? about(shownNow) : "not saved yet"), el("span", { class: "chip warn" }, "editing"), el("span", { class: "grow" }), actions].filter(Boolean));
     const main = el("button", { type: "button", class: "primary commit pl-commit", onclick: () => save() }, "Save");
     const more = edit.id ? el("button", { type: "button", class: "primary pl-more", title: "More ways to save", "aria-label": "More ways to save", "aria-haspopup": "menu", "aria-expanded": "false",
       onclick: () => openMenu(more, [{ label: "Save", run: () => save() }, { label: "Save as new…", run: () => save(true) }]) }, icon("chevron")) : null;
@@ -334,31 +480,93 @@ function drawMain() {
       const why = p.error ?? (edit.id && !dirty() ? "No changes to save" : "");
       main.disabled = !!why; main.title = why || "Save";
       if (more) { more.disabled = !!why; more.title = why || "More ways to save"; }
-      status.textContent = p.error ?? "";
-      status.classList.toggle("bad", !!p.error);
+      judgeSoon();
     };
   } else {
-    line.append(el("b", { class: "ell" }, it.kind === "history" ? `Sent ${it.name}` : it.name), el("span", { class: "hint" }, about(it)));
-    actions.append(...[
-      iconButton("toDocs", "Open in API Docs", () => openInDocs(it)),
-      it.kind === "saved" ? iconButton("edit", "Edit", () => startEditing(it)) : null,
-      iconButton("clone", "Clone", () => clone(it)),
-      it.kind !== "example" ? iconButton("trash", "Delete", () => (it.kind === "saved" ? remove(it) : removeHistory(it)), { class: "icon del" }) : null,
-    ].filter(Boolean));
+    viewHead(line, actions, it);
   }
 
-  editor = createEditor(holder, {
-    doc: edit ? edit.text : JSON.stringify(it.request, null, 2), readOnly: !edit,
+  const env = envOf(collectionOf(owner.collection));
+  const { ready } = code;
+  const actions_ = edit ? payloadTools({
+    example: async () => (await ready).example(), blank: async () => (await ready).skeleton(true), last: async () => (await ready).lastPayload(),
+    set: (v) => mine.set(JSON.stringify(v, null, 2)), say: (m) => { mine.setStatus(m, "error"); setTimeout(judge, 4000); }, envName: env?.name,
+  }) : [];
+  editor = mine = createEditor(holder, {
+    doc: edit ? edit.text : JSON.stringify(it.request, null, 2), readOnly: !edit, actions: actions_, status: (!edit && judged.get(textKey(it))?.text) || "Valid JSON.",
     onChange: (v) => { if (edit) { edit.text = v; sync(); } },
   });
+  // Only an editor being typed in takes a watched value: the Watch panel's Use must never change a payload that is just being read.
+  if (edit) {
+    const at = { collection: owner.collection, endpoint: owner.endpoint, env: env?.id };
+    attachWatchTools(mine, { root: "request", ...at, suggest: true });
+    mine.onCleanup(W.setTarget({ ...at, editor: mine, typeOf: (path) => code.runner?.typeOf(path) }));
+  }
   holder.addEventListener("keydown", (e) => { if (edit && (e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
   sync();
+  judge();
+  pinsDrawn = pinKey();
+  if (!edit) { const hit = pinHit(editor.value, pins()); if (hit) editor.markLine(hit.line); }   // never while typing
+  body.scrollTop = scrolled;
+}
+
+const textKey = (it) => `${it.collection}/${it.endpoint}\n${JSON.stringify(it.request)}`;
+
+/** The check API Docs runs on a payload, against the endpoint the text belongs to. */
+function codeFor(owner) {
+  const code = { runner: null };
+  code.ready = defOf(owner.collection, owner.endpoint).then((ep) => (code.runner = createRunner({ collection: owner.collection, ep })));
+  code.judge = async (ed, editing) => {
+    const r = await code.ready.catch(() => null);
+    if (!ed || !ed.host.isConnected) return;
+    const p = parsed(ed.value);
+    ed.invalid(!!p.error);
+    if (p.error) return ed.setStatus(editing ? `${p.error} It cannot be saved yet.` : p.error, "error");
+    // A form body is JSON here, not the inputs API Docs shows, so there is nothing more to say about it.
+    if (!r || r.useForm) return ed.setStatus("Valid JSON.");
+    // API Docs keeps headers in rows of their own; a saved payload carries them beside the rest, so they are not shown to its check.
+    const { headers, ...rest } = p.value;
+    await r.judge({ value: JSON.stringify(rest), invalid: (on) => ed.invalid(on), setStatus: (text, tone) => {
+      if (!editing) judged.set(`${owner.collection}/${owner.endpoint}\n${JSON.stringify(p.value)}`, { text });
+      ed.setStatus(text, tone);
+    } });
+  };
+  return code;
+}
+
+/** The title line of a payload that is being read, with its actions. */
+function viewHead(line, actions, it) {
+  line.append(...[el("b", { class: "ell" }, titleOf(it)), P.scope ? el("span", { class: "hint mono" }, it.endpoint) : null, statusChip(it), el("span", { class: "hint ell" }, about(it)), el("span", { class: "grow" }), actions].filter(Boolean));
+  actions.append(...[
+    iconButton("toDocs", "Open in API Docs", () => openInDocs(it)),
+    it.kind === "saved" ? iconButton("edit", "Edit", () => startEditing(it)) : null,
+    iconButton("clone", "Clone", () => clone(it)),
+    it.kind !== "example" ? iconButton("trash", "Delete", () => (it.kind === "saved" ? remove(it) : removeHistory(it)), { class: "icon del" }) : null,
+  ].filter(Boolean));
+}
+
+/** The calendar above the payload. Choosing days narrows the chips; editing is asked about first, as anything that replaces the text is. */
+function calendarFor(it) {
+  const all = items();
+  const change = (then, refocus) => leaveThen(() => { then(); keepUi(); draw(); if (refocus) host.querySelector(refocus)?.focus({ preventScroll: true }); });
+  const what = P.scope
+    ? el("span", { class: "pl-what" }, el("strong", {}, P.folder || colLabel(collectionOf(P.collection))), el("span", { class: "hint" }, `${P.folder ? "folder" : "collection"} · ${P.sources.length} endpoint${P.sources.length === 1 ? "" : "s"}`))
+    : el("span", { class: "pl-what" }, methodBadge(P.ep.method), el("strong", { class: "mono" }, P.ep.path));
+  return calendar({
+    what, days: usedDays(all), range: ui.range ?? null, expanded: !!ui.cal, keepDays: P.keepDays,
+    shown: it ? it.last_run?.at ?? it.updated_at : undefined, count: visible(all).length,
+    onToggle: () => change(() => { ui.cal = !ui.cal; }, ".pl-caltoggle"),
+    onRange: (range, refocus) => change(() => { ui.range = range; keepUi(); refreshTree(); }, refocus),   // the tree counts by these days too
+  });
 }
 
 function draw() { drawPanel(); drawMain(); }
 
+// A pin set or moved in the Watch panel changes which line is washed.
+W.onWatches(() => { if (active() && P && !edit && pinKey() !== pinsDrawn) draw(); });
+
 // Runs made meanwhile (by your AI, or in another window) show when the person comes back to the window.
-addEventListener("focus", () => { if (active() && P && !edit) loadSoon(); });
+addEventListener("focus", () => { if (active() && P && !edit) { refreshIndex(); loadSoon(); } });
 
 // Leaving the tab drops what belongs to it; the question about unsaved edits was asked before we get here.
-onView(() => { if (!active()) { edit = null; P = null; namesRead = false; hidePeek(); } });
+onView(() => { if (!active()) { dropFold(); edit = null; P = null; indexSig = null; defs = new Map(); hidePeek(); } });

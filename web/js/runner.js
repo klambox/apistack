@@ -72,13 +72,13 @@ export function loadDraft({ collection, endpoint, env, request, form }) {
  */
 export function payloadTools({ example, last, blank, set, say, envName }) {
   return [
-    { icon: "example", label: "Example", title: "Load the documented example", run: () => set(example()) },
+    { icon: "example", label: "Example", title: "Load the documented example", run: async () => set(await example()) },
     { icon: "history", label: "Last run", title: "Load the payload from your last run here", run: async () => {
       const o = await last();
       if (!o) return say(`No earlier run of this endpoint in ${envName ?? "this environment"}. Run it once and this will load that payload.`);
       set(o);
     } },
-    { icon: "clear", label: "Empty", title: "Start over with only the keys this endpoint takes, nothing filled in", run: () => set(blank()) },
+    { icon: "clear", label: "Empty", title: "Start over with only the keys this endpoint takes, nothing filled in", run: async () => set(await blank()) },
   ];
 }
 
@@ -253,8 +253,8 @@ export function createRunner({ collection, ep }) {
     actions: ({ close }) => [el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "button", class: "primary", onclick: () => { resolve(true); close(); } }, yes)],
   }));
   const parse = (t) => { try { const v = JSON.parse(t); return v && typeof v === "object" && !Array.isArray(v) ? { ok: true, value: v } : { ok: false, error: "the payload must be an object" }; } catch (e) { return { ok: false, error: e.message }; } };
-  const check = debounce(async () => {
-    const e = self.editor; if (!e) return;
+  /** Says what is wrong with the text of a payload editor, in its status line. The Payloads tab asks the same of its own editor. */
+  const judge = async (e) => {
     const p = parse(e.value); e.invalid(!p.ok);
     if (!p.ok) { e.setStatus("Not valid JSON: " + p.error); return; }
     // A body pasted without its "body" key used to go out as a request with no body. Say so before Run, and keep Run from sending what cannot be sent.
@@ -268,7 +268,10 @@ export function createRunner({ collection, ep }) {
       const r = await api("/api/ui/validate", { collection, id: ep.id, part: "request", value: p.value.body });
       e.setStatus(r.source === "none" ? "Valid JSON. No schema to check the body against yet." : r.problems.length ? `${r.problems.length} problem(s) in the body against the ${r.source} schema: ${r.problems.slice(0, 3).join("; ")}` : `Body is valid against the ${r.source} schema.`);
     } catch { e.setStatus(""); }
-  }, 350);
+  };
+  self.judge = judge;
+  self.typeOf = schemaTypeOf;
+  const check = debounce(() => { if (self.editor) judge(self.editor); }, 350);
 
   self.example = example;
   self.skeleton = skeleton;

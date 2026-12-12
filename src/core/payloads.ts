@@ -79,7 +79,7 @@ export function chipCount(root: string, collection: string, endpoint: string, o:
   const names = yamlNames(dir);
   const log = stamp(join(historyDir(root, collection, endpoint), "runs.jsonl"));
   if (!names.length && !log) return o.examples;
-  const key = [o.examples, o.form, o.keepDays, new Date().toISOString().slice(0, 10), log, ...names.map((n) => n + stamp(join(dir, n)))].join("|");
+  const key = [o.examples, o.form, o.keepDays, new Date().toISOString().slice(0, 10), log, stamp(historyDir(root, collection, endpoint)), ...names.map((n) => n + stamp(join(dir, n)))].join("|");
   const hit = counted.get(dir);
   if (hit?.key === key) return hit.n;
   const saved = names.length ? readPayloads(root, collection, endpoint).payloads : [];
@@ -139,11 +139,6 @@ function cleanTrash(root: string, keepDays: number, now = Date.now()): void {
 export function cleanUp(root: string, keepDays: number): void {
   pruneAllHistory(root, keepDays);
   cleanTrash(root, keepDays);
-}
-
-/** Payload names by "collection/endpoint", for the search box. */
-export function payloadNameIndex(root: string): Record<string, string[]> {
-  return Object.fromEntries(Object.keys(payloadCounts(root)).map((k) => { const [c, e] = k.split("/"); return [k, readPayloads(root, c, e).payloads.map((p) => p.name)]; }));
 }
 
 /** Everything that does not load, across the workspace, for `apistack info`. */

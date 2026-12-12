@@ -5,6 +5,7 @@ export const S = {
   sel: store.get("sel", null),            // { collection, endpoint }
   tab: store.get("tab", "docs"),        // Docs or Schema, inside API Docs
   section: store.get("section", "docs"), // the header tab
+  scope: store.get("payload.scope", null), // { collection, folder }: the Payloads tab showing everything under a row; "" is the whole collection
   open: store.get("openCols", {}),
   q: "",
   loaded: false,
@@ -60,7 +61,14 @@ const mayLeave = async () => !leaveCheck || !leaveCheck.dirty() || (await leaveC
 export async function select(collection, endpoint) {
   if (!(await mayLeave())) return;
   S.sel = { collection, endpoint }; store.set("sel", S.sel);
+  S.scope = null; store.set("payload.scope", null);
   S.open[collection] = true; store.set("openCols", S.open);
+  emitTree(); emitView();
+}
+/** A collection or folder row, clicked in the Payloads tab. It leaves the selected endpoint as it is, for API Docs. */
+export async function selectScope(collection, folder = "") {
+  if (!(await mayLeave())) return;
+  S.scope = { collection, folder }; store.set("payload.scope", S.scope);
   emitTree(); emitView();
 }
 export async function setSection(s) { if (!(await mayLeave())) return false; S.section = s; store.set("section", s); emitTree(); emitView(); return true; }
@@ -91,4 +99,5 @@ export const endpointOf = (c, id) => collectionOf(c)?.endpoints.find((e) => e.id
 /** Redraws the tree and the collection bar. The page itself is left alone while someone is editing it (a leave check is set only then),
  * so logging in or saving settings from a dialog never throws away unsaved edits. It redraws after Save or Cancel. */
 export const refreshAll = () => { emitTree(); if (!leaveCheck) emitView(); };
+export const refreshTree = () => emitTree();   // the numbers changed, the page did not
 export function setQuery(q) { S.q = q; emitTree(); }

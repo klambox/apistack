@@ -35,7 +35,7 @@ export function createEditor(parent, { doc = "", readOnly = false, json = true, 
   if (maxHeight) host.style.setProperty("--cm-max", maxHeight + "px");
   parent.append(host);
   // The JSON path under the cursor, reported shortly after the cursor settles. It reads the syntax tree CodeMirror already keeps, so it costs a walk up a few parents.
-  let cursorTimer = null;
+  let cursorTimer = null, entry = null;
   const cursorSoon = (state) => { clearTimeout(cursorTimer); cursorTimer = setTimeout(() => onCursor(pathAt(state, state.selection.main.head)), 120); };
   const cleanups = [];
   const subs = new Set();   // callbacks for anything that draws on top of the text (see api.subscribe)
@@ -95,13 +95,23 @@ export function createEditor(parent, { doc = "", readOnly = false, json = true, 
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
     /** A layer over the text for the caller's own elements. It ignores the pointer except on the elements placed in it. */
     overlay: null,
+    /** Washes one line (0-based) and scrolls it to the middle. It stays until the editor goes. */
+    markLine(n) {
+      if (n < 0 || n >= view.state.doc.lines) return;
+      const from = view.state.doc.line(n + 1).from;
+      const r = el("div", { class: "ed-mark" });
+      const place = () => { const c = api.coordsAt(from); r.hidden = !c; if (c) Object.assign(r.style, { top: `${c.top}px`, height: `${c.bottom - c.top}px` }); };
+      api.overlay.append(r); api.subscribe(place);
+      view.dispatch({ effects: CM().EditorView.scrollIntoView(from, { y: "center" }) });
+      requestAnimationFrame(() => requestAnimationFrame(place));
+    },
     /** Draws a 1px accent ring around the line holding `pos` for 1.5 seconds. */
     flash(pos) {
       const c = api.coordsAt(pos); if (!c) return;
       const r = el("div", { class: "ed-flash", style: `top:${c.top - 1}px;height:${c.bottom - c.top + 2}px` });
       api.overlay.append(r); setTimeout(() => r.remove(), 1500);
     },
-    destroy() { clearTimeout(cursorTimer); subs.clear(); for (const f of cleanups.splice(0)) { try { f(); } catch { /* ignore */ } } try { onDestroy?.(); } catch { /* the owner is gone too */ } view.destroy(); host.remove(); },
+    destroy() { live.delete(entry); clearTimeout(cursorTimer); subs.clear(); for (const f of cleanups.splice(0)) { try { f(); } catch { /* ignore */ } } try { onDestroy?.(); } catch { /* the owner is gone too */ } view.destroy(); host.remove(); },
   };
 
   // ---- tools cluster ----
@@ -133,7 +143,8 @@ export function createEditor(parent, { doc = "", readOnly = false, json = true, 
   new ResizeObserver(() => { for (const f of subs) f(); }).observe(host);
   api.setStatus(status);
   drawHistory();
-  live.add({ api, host, seen: false });
+  entry = { api, host, seen: false };
+  live.add(entry);
   setTimeout(sweepEditors, 100);   // by then it is attached, so it counts as seen and a later detach is noticed
   return api;
 }

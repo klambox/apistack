@@ -1,6 +1,7 @@
 import { api, toast, el } from "./dom.js";
 import { S, envById, collectionOf, envOf } from "./state.js";
 import { openModal } from "./modal.js";
+import { nameFits as keyFits } from "./payload-days.js";
 
 /**
  * Watched parameters, client side. The list lives in a per-user file on the server (src/core/watch.ts), which also learns the last value of each
@@ -109,7 +110,7 @@ export function compat(w, list = slots()) {
 
 /** The first empty slot a watch fits, for the inline suggestion; null when none. Pinned watches are offered first, then the newest value. */
 /** The chip appears without being asked, so it is stricter than Use: an `id` fits a key ending in Id only when the key's stem (order in orderId) is part of the watch's endpoint. */
-const chipFits = (w, slot) => { const k = keyOf(w.path); if (!k || !slot.key) return false; if (k === slot.key) return true; return k === "id" && /Id$/.test(slot.key) && w.endpoint.toLowerCase().includes(slot.key.slice(0, -2).toLowerCase()); };
+const chipFits = (w, slot) => keyFits(keyOf(w.path), w.endpoint, slot.key);
 export function suggestionFor(slot) {
   const target = live();
   const fits = items.filter((w) => w.value != null && !w.truncated && chipFits(w, slot) && accepts(slot.type, typeOfValue(w.value)));

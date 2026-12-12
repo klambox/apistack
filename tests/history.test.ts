@@ -82,7 +82,7 @@ describe("run history", () => {
     expect(h.request.body.password).toBe("typed-by-hand");
     const last = (await f.ui("/api/ui/last-run?collection=petstore&id=pets.create&env=dev")).json;
     expect(last.input.body.password).toBe("typed-by-hand");
-    expect(readFileSync(join(f.ws, "runs", readdirSync(join(f.ws, "runs")).sort()[0]), "utf8")).not.toContain("typed-by-hand");
+    for (const n of readdirSync(join(f.ws, "runs"))) expect(readFileSync(join(f.ws, "runs", n), "utf8")).not.toContain("typed-by-hand");
     for (const path of ["/api/agent/payloads?collection=petstore&endpoint=pets.create", `/api/agent/payload?collection=petstore&endpoint=pets.create&id=${h.id}`]) {
       expect(JSON.stringify((await f.agent(path)).json)).not.toContain("typed-by-hand");
     }
@@ -190,11 +190,41 @@ describe("run history", () => {
     expect(readdirSync(trash).sort()).toEqual(kept.sort());
   });
 
+  it("indexes every chip of every endpoint for the numbers in the tree, without any request", async () => {
+    const index = (await f.ui("/api/ui/payload-index")).json;
+    const s = await shown();
+    const chips = index["petstore/pets.create"];
+    expect(chips).toHaveLength(s.payloads.length + s.history.length + s.examples.length);
+    expect(JSON.stringify(index)).not.toContain('"request"');
+    expect(index["petstore/auth.login"]).toBeUndefined();
+  });
+
   it("treats the same request made two ways as one", () => {
     const a = requestId(normalizeRequest({ query: { b: 1, a: "x", empty: "" }, headers: {}, body: { y: 2, x: 1 } }, false));
     expect(requestId(normalizeRequest({ body: { x: 1, y: 2 }, query: { a: "x", b: 1 }, path_params: {} }, false))).toBe(a);
     expect(requestId(normalizeRequest({ body: { n: 5, e: "" } }, true))).toBe(requestId(normalizeRequest({ body: { n: "5" } }, true)));
     expect(requestId(normalizeRequest({ body: { n: 5 } }, false))).not.toBe(requestId(normalizeRequest({ body: { n: "5" } }, false)));
+  });
+
+  it("lists a collection or a folder endpoint by endpoint, with when each thing was sent", async () => {
+    await f.ui("/api/ui/folder/create", { collection: "petstore", folder: "grp" });
+    await f.ui("/api/ui/folder/create", { collection: "petstore", folder: "grp/in" });
+    await f.ui("/api/ui/endpoint/create", { collection: "petstore", id: "grp.one", method: "GET", path: "/one", folder: "grp" });
+    await f.ui("/api/ui/endpoint/create", { collection: "petstore", id: "grp.two", method: "GET", path: "/two", folder: "grp/in" });
+    const sent: Run = { at: new Date().toISOString(), status: 200, env: "dev", actor: "human" };
+    for (const ep of ["grp.one", "grp.two"]) recordRun(f.ws, "petstore", ep, {}, sent, 0);   // two endpoints, the same empty request
+    const scope = async (folder: string) => (await f.ui(`/api/ui/payload-scope?collection=petstore&folder=${folder}`)).json.endpoints;
+    const grp = await scope("grp");
+    expect(grp.map((e: any) => e.id).sort()).toEqual(["grp.one", "grp.two"]);
+    expect(grp[0].history[0].id).toBe(grp[1].history[0].id);   // the page tells them apart by the endpoint
+    expect(grp[0].history[0].uses).toEqual([sent.at]);
+    expect((await scope("grp/in")).map((e: any) => e.id)).toEqual(["grp.two"]);
+    const all = (await scope("")).map((e: any) => e.id);
+    expect(all).toContain("pets.create");
+    expect(all).not.toContain("auth.login");
+    expect((await f.ui("/api/ui/payload-scope?collection=petstore&folder=../..")).status).toBe(500);
+    const saved = (await shown()).payloads.find((p: any) => p.last_run);
+    if (saved) expect(saved.uses[0]).toBe(saved.last_run.at);
   });
 
   it("goes to .trash with a deleted endpoint and follows a renamed collection", async () => {

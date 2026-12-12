@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -31,7 +32,7 @@ describe("MCP server", () => {
 
   it("exposes the tools, and none of them can log in, approve or take a credential", async () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(["inbox_list", "inbox_resolve", "search_endpoints", "get_endpoint", "request_run", "get_approval", "get_run_result", "auth_status", "list_variables", "get_guide"]));
+    expect(names).toEqual(expect.arrayContaining(["inbox_list", "inbox_resolve", "search_endpoints", "get_endpoint", "request_run", "get_approval", "get_run_result", "auth_status", "list_variables", "get_guide", "list_payloads", "get_payload", "save_payload"]));
     for (const n of names) expect(n).not.toMatch(/login|approve|secret|password/);
   });
   it("reads through the server", async () => {
@@ -44,5 +45,30 @@ describe("MCP server", () => {
     expect(r.status).toBe("pending_approval");
     const l = JSON.parse(text(await client.callTool({ name: "request_run", arguments: { collection: "petstore", endpoint: "auth.login", env: "dev" } })));
     expect(l.status).toBe("refused");
+  });
+  // Last: it leaves a notice in the inbox, which the tests above count.
+  it("saves, lists and reads payloads, refuses a credential, and hands out neither secrets nor history", async () => {
+    const at = { collection: "petstore", endpoint: "pets.create" };
+    const call = async (name: string, args: object) => await client.callTool({ name, arguments: { ...at, ...args } }) as { isError?: boolean; content: { text: string }[] };
+    const made = JSON.parse(text(await call("save_payload", { name: "From MCP", request: { body: { name: "Bo" } } })));
+    expect(JSON.parse(text(await call("list_payloads", {}))).payloads.map((p: { name: string }) => p.name)).toContain("From MCP");
+    expect(JSON.parse(text(await call("get_payload", { id: made.id }))).request.body).toEqual({ name: "Bo" });
+    const refused = await call("save_payload", { name: "Leak", request: { body: { password: "hunter2-real" } } });
+    expect(refused.isError).toBe(true);
+    expect(text(refused)).toContain("credential");
+    // what a person saves is kept as written; the client is shown the secret field blanked
+    const mine = await f.ui("/api/ui/payload/save", { ...at, name: "Has a secret", request: { body: { name: "S", password: "do-not-show" } } });
+    expect(JSON.parse(text(await call("get_payload", { id: mine.json.id }))).request.body.password).toBe("[redacted]");
+    // and what only history keeps (a password as typed) comes back through no tool: run records are masked, history is not offered
+    await f.ui("/api/ui/login", { collection: "petstore", profile: "shop-user", env: "dev", fields: { username: "alice", password: PASSWORD } });
+    await f.ui("/api/ui/run", { ...at, env: "dev", input: { body: { name: "Bo", password: "only-history-has-this" } } });
+    const dir = join(f.ws, "history", "petstore", "pets.create");
+    expect(readdirSync(dir).map((n) => readFileSync(join(dir, n), "utf8")).join("")).toContain("only-history-has-this");
+    const runs = readdirSync(join(f.ws, "runs"));
+    for (const n of runs) expect(readFileSync(join(f.ws, "runs", n), "utf8")).not.toContain("only-history-has-this");
+    const seen = [await call("list_payloads", {}), await call("get_payload", { id: made.id }), await call("get_endpoint", { id: "pets.create" }), await client.callTool({ name: "inbox_list", arguments: {} }),
+      ...await Promise.all(runs.map((n) => client.callTool({ name: "get_run_result", arguments: { id: n.replace(".json", "") } })))];
+    expect(runs.length).toBeGreaterThan(0);
+    for (const r of seen) { expect((r as { isError?: boolean }).isError).toBeFalsy(); expect(text(r)).not.toContain("only-history-has-this"); }
   });
 });

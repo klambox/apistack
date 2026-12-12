@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { writeAtomic } from "../atomic.js";
-import { MAX_PAYLOAD_BYTES, payloadDir, payloadFile, payloadNameIndex, readPayloads, trashStamp, type Payload, type PayloadRequest, type StoredPayload } from "../payloads.js";
+import { MAX_PAYLOAD_BYTES, payloadDir, payloadFile, readPayloads, trashStamp, type Payload, type PayloadRequest, type StoredPayload } from "../payloads.js";
 import { containsCredential } from "../redact.js";
 import { CREDENTIAL_HEADERS } from "../runner.js";
 import { validate } from "../schemas.js";
@@ -66,8 +66,22 @@ export class Payloads {
     const login = ep.role === "login";
     const { payloads, problems } = login ? { payloads: [], problems: [] } : readPayloads(this.core.o.workspaceRoot, collection, endpoint);
     const examples = login ? [] : ep.examples ?? [];
-    if (login) return { payloads: [], history: [], problems, login, examples };
-    return { ...this.withHistory(ep, collection, endpoint, payloads), problems, login, examples };
+    if (login) return { payloads: [], history: [], problems, login, examples, keep_days: this.keepDays() };
+    return { ...this.withHistory(ep, collection, endpoint, payloads), problems, login, examples, keep_days: this.keepDays() };
+  }
+
+  /**
+   * Everything under a folder, or a whole collection when the folder is empty, endpoint by endpoint. A login endpoint has nothing to
+   * show, and an endpoint with nothing is left out.
+   */
+  humanPayloadScope(collection: string, folder: string) {
+    const c = this.core.ws().collections.find((x) => x.meta.name === collection);
+    if (!c) throw new Error(`Unknown collection ${collection}`);
+    const f = this.core.cleanFolder(folder);
+    const under = (id: string) => { const g = c.folders[id] ?? ""; return !f || g === f || g.startsWith(f + "/"); };
+    const endpoints = c.endpoints.filter((e) => e.role !== "login" && under(e.id)).map((e) => ({ id: e.id, method: e.method, path: e.path, ...this.humanPayloads(collection, e.id) }))
+      .filter((e) => e.payloads.length || e.history.length || e.examples.length || e.problems.length);
+    return { endpoints, keep_days: this.keepDays() };
   }
 
   /**
@@ -81,11 +95,13 @@ export class Payloads {
     const byId = new Map(entries.map((e) => [e.id, e]));
     const saved = payloads.map((p) => ({ ...p, entry: requestId(normalizeRequest(p.request, form)) }));
     const taken = new Set(saved.map((p) => p.entry));
+    // `entry` says which content a chip is, `uses` when it was sent: the calendar counts each content once a day. The page turns the
+    // times into days, in the person's own time zone.
     return {
-      payloads: saved.map(({ entry, ...p }) => ({ ...p, last_run: byId.get(entry)?.runs[0] })),
+      payloads: saved.map((p) => ({ ...p, last_run: byId.get(p.entry)?.runs[0], recent: byId.get(p.entry)?.runs.slice(0, 4) ?? [], uses: byId.get(p.entry)?.runs.map((r) => r.at) ?? [] })),
       history: entries.flatMap((e) => {
-        const shown = taken.has(e.id) ? e.runs[1] : e.runs[0];
-        return shown ? [{ id: e.id, request: e.request, last_run: shown, runs: e.runs.length }] : [];
+        const before = taken.has(e.id) ? e.runs.slice(1) : e.runs;   // the latest run is the saved chip's when there is one
+        return before.length ? [{ id: e.id, request: e.request, last_run: before[0], runs: e.runs.length, recent: before.slice(0, 4), uses: before.map((r) => r.at) }] : [];
       }).sort((a, b) => b.last_run.at.localeCompare(a.last_run.at)),
     };
   }
@@ -99,7 +115,26 @@ export class Payloads {
     return { removed_runs };
   }
 
-  humanPayloadNames() { return payloadNameIndex(this.core.o.workspaceRoot); }
+  /**
+   * Every chip of every endpoint, without its request: the page narrows the numbers in the tree by search and by day. A history chip
+   * has no name of its own, so it carries the time the page names it by.
+   */
+  humanPayloadIndex() {
+    const out: Record<string, { name?: string; at?: string; content: string; uses: string[] }[]> = {};
+    for (const c of this.core.ws().collections) {
+      for (const e of c.endpoints) {
+        if (e.role === "login") continue;
+        const d = this.humanPayloads(c.meta.name, e.id) as { payloads: (StoredPayload & { entry: string; uses: string[] })[]; history: { id: string; last_run: { at: string }; uses: string[] }[]; examples: unknown[] };
+        const chips = [
+          ...d.payloads.map((p) => ({ name: p.name, content: p.entry, uses: p.uses })),
+          ...d.history.map((h) => ({ at: h.last_run.at, content: h.id, uses: h.uses })),
+          ...d.examples.map((_, i) => ({ name: d.examples.length > 1 ? `Example ${i + 1}` : "Example", content: `example:${i}`, uses: [] })),
+        ];
+        if (chips.length) out[`${c.meta.name}/${e.id}`] = chips;
+      }
+    }
+    return out;
+  }
 
   agentListPayloads(collection: string, endpoint: string) {
     this.writable(collection, endpoint);

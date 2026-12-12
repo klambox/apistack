@@ -2,10 +2,15 @@
 
 ## Unreleased
 
-- Chips are smaller across the tool.
 - Payloads: a new tab to keep requests per endpoint. Save, edit, copy and delete them; files live under `payloads/` in your workspace. Deleting an endpoint or folder moves its payloads to `.trash`; renaming a collection keeps them. Login endpoints have none.
 - AI clients can list, read and save payloads (`list_payloads`, `get_payload`, `save_payload`). They cannot save credentials and see secret fields blanked.
 - A payload you save is stored exactly as written, secrets included, and your agent can read the file.
+- Chips are smaller across the tool.
+- Payload counts follow the search and the days chosen.
+- The payload editor in Payloads has the tools of the one in API Docs: example, last run, empty, the schema check, suggestions from watches and variables, and Use in the Watch panel.
+- Payload chips: 300 at a time with "Load more", arrow keys move the selection, and hovering a chip shows exactly what a click opens.
+- In Payloads, the endpoint list folds after you pick a chip only once the pointer leaves the panel.
+- Payloads has a calendar of the days things were sent: a strip of weeks, or a year of days; pick a day or a range to narrow the list. Clicking a collection or folder name there shows everything under it. With a watch pinned, its line is highlighted in the payload and in the preview.
 - Run history: every run keeps what it sent under `history/`, **as sent**, passwords typed into the request included (a login and its token are never in it). The folder is added to `.gitignore`; entries unused for 90 days are deleted (Settings, Workspace), and each can be deleted by hand. Everything deleted (endpoints, payloads, history, feedback) is removed from `.trash` after 30 days. **This applies to what is there already:** older deleted files go the first time the new version starts. Payloads shows them as clock chips, and **Last run** now loads exactly what was sent, unmasked. AI clients get no history through MCP, but can read the files.
 - One button style across the tool: actions are quiet (no fill, no border) and each view has at most one filled button. Edit, Cancel and the feedback actions are icons. Removing turns red when you point at it or focus it, and is filled red only in the dialog that asks; the safe answer there is still the focused one.
 
