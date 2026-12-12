@@ -181,7 +181,7 @@ A saved payload is one request for one endpoint, kept so it can be used again. U
 - What the person saves is kept exactly as written, so a file may hold a password they typed. Never copy such a value into another file, a report or the chat. `get_payload` shows secret fields as `[redacted]`.
 - Never write a credential into a payload. Credential headers are refused: they come from the auth profile.
 - A login endpoint has no payloads.
-- `history/` holds what each run sent, before anything is masked, so it can hold passwords the person typed. Do not read it, copy from it or quote it: use `get_run_result` (masked) for what a run did. No MCP tool returns it. How long it is kept is `history.keep_days` in `apistack.yaml` (default 90, 0 keeps it). Deleted payloads and history leave `.trash` after 30 days.
+- `history/` holds what each run sent, before anything is masked, so it can hold passwords the person typed. Do not read it, copy from it or quote it: use `get_run_result` (masked) for what a run did. No MCP tool returns it. How long it is kept is `history.keep_days` in `apistack.yaml` (default 90, 0 keeps it). Deleted endpoints, payloads and history leave `.trash` after 30 days.
 
 ## Variables
 

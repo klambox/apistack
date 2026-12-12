@@ -158,13 +158,13 @@ describe("run history", () => {
     for (const p of kept) expect(existsSync(p), p).toBe(true);
   });
 
-  it("empties the trash after 30 days, sooner where the keeping time says so, and never touches endpoint files", () => {
+  it("empties the trash after 30 days, sooner where the keeping time says so, and leaves what it did not put there", () => {
     const stamp = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().replace(/[:.]/g, "-");
     const trash = join(f.ws, ".trash", "petstore");
     const put = (path: string, text = "x") => { mkdirSync(dirname(join(trash, path)), { recursive: true }); writeFileSync(join(trash, path), text); };
     const line = (h: string, daysAgo: number) => JSON.stringify({ h, at: new Date(Date.now() - daysAgo * 86_400_000).toISOString(), status: 200, env: "dev", actor: "human" }) + "\n";
     put(`payloads/a.one/old.${stamp(31)}.yaml`); put(`payloads/a.one/new.${stamp(1)}.yaml`);
-    put(`payloads/a.two.${stamp(31)}/p.yaml`); put(`pets.old.${stamp(400)}.yaml`);
+    put(`payloads/a.two.${stamp(31)}/p.yaml`); put(`pets.old.${stamp(31)}.yaml`); put(`pets.new.${stamp(1)}.yaml`); put(`grp/sub/pets.deep.${stamp(31)}.yaml`); put("mine.yaml");
     put(`history/a.three.${stamp(31)}/runs.jsonl`);
     const recent = `history/a.four.${stamp(1)}`;
     put(`${recent}/runs.jsonl`, line("a".repeat(16), 100) + line("b".repeat(16), 2)); put(`${recent}/${"a".repeat(16)}.json`); put(`${recent}/${"b".repeat(16)}.json`);
@@ -174,7 +174,9 @@ describe("run history", () => {
     expect(names("payloads").filter((n) => n.startsWith("a.two"))).toEqual([]);
     expect(names("history").filter((n) => n.startsWith("a.three"))).toEqual([]);
     expect(names(recent).filter((n) => n.endsWith(".json"))).toEqual([`${"b".repeat(16)}.json`]);
-    expect(names("").some((n) => n.startsWith("pets.old."))).toBe(true);
+    expect(names("").filter((n) => n.startsWith("pets.")).map((n) => n.split(".")[1])).toEqual(["new"]);
+    expect(existsSync(join(trash, "grp"))).toBe(false);
+    expect(existsSync(join(trash, "mine.yaml"))).toBe(true);
   });
 
   it("treats the same request made two ways as one", () => {

@@ -445,7 +445,7 @@ function renderDocs(inner, { collection, data, reloadPage, setActions, ctx }) {
   function confirmDelete() {
     confirmRemove({
       title: `Delete ${ep.id}?`, keep: "Keep it", action: "Delete",
-      text: `${ep.method} ${ep.path} will be removed from ${collection}. Its file, saved payloads and history move to the .trash folder of your workspace, so they can be restored by hand (payloads and history for 30 days). Run history, learned schemas and logins are not touched.`,
+      text: `${ep.method} ${ep.path} will be removed from ${collection}. Its file, saved payloads and history move to the .trash folder of your workspace, so they can be restored by hand for 30 days. Run history, learned schemas and logins are not touched.`,
       run: async () => {
         try { await api("/api/ui/endpoint/delete", { collection, id: ep.id, base_hash: data.hash }); stopGuarding(); unpinAll(collection, [ep.id]); toast("Endpoint deleted", "ok"); await reload({ force: true }); }   // reload drops the selection of a deleted endpoint and redraws the page
         catch (e) { toast(e.message, "fail"); }

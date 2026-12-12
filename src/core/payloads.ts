@@ -91,7 +91,7 @@ export function chipCount(root: string, collection: string, endpoint: string, o:
 }
 const counted = new Map<string, { key: string; n: number }>();
 
-/** Deleted payloads and history stay in .trash this long, at most. */
+/** Deleted endpoints, payloads and history stay in .trash this long, at most. */
 export const TRASH_DAYS = 30;
 const STAMPED = /\.(\d{4}-\d\d-\d\dT)(\d\d)-(\d\d)-(\d\d)-(\d{3}Z)(\.yaml)?$/;
 function trashedAt(name: string): number | undefined {
@@ -101,15 +101,23 @@ function trashedAt(name: string): number | undefined {
 
 /**
  * Deletes what has been in .trash for TRASH_DAYS, and inside trashed history whatever the keeping time or the caps drop sooner.
- * Only the payload and history trash, and only names this tool stamped: trashed endpoint files are never touched.
+ * Only names this tool stamped when it put them there: anything else somebody keeps in .trash is left alone.
  */
 function cleanTrash(root: string, keepDays: number, now = Date.now()): void {
   const top = join(root, ".trash");
   if (!existsSync(top)) return;
   const dirs = (d: string) => (existsSync(d) ? readdirSync(d, { withFileTypes: true }) : []);
   const old = (name: string) => { const at = trashedAt(name); return at !== undefined && now - at >= TRASH_DAYS * 86_400_000; };
+  // Endpoint and payload files carry their stamp in the name, at any depth (a deleted folder keeps its layout). Folders left empty go too.
+  const sweep = (d: string) => {
+    for (const e of dirs(d)) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) { sweep(p); if (!readdirSync(p).length) rmdirSync(p); }
+      else if (e.name.endsWith(".yaml") && old(e.name)) rmSync(p, { force: true });
+    }
+  };
   for (const c of dirs(top)) {
-    if (!c.isDirectory()) continue;
+    if (!c.isDirectory() || c.name === "feedback") continue;   // deleted feedback notes are not part of this
     for (const e of dirs(join(top, c.name, "history"))) {
       if (!e.isDirectory() || trashedAt(e.name) === undefined) continue;
       const dir = join(top, c.name, "history", e.name);
@@ -118,11 +126,8 @@ function cleanTrash(root: string, keepDays: number, now = Date.now()): void {
       if (!readdirSync(dir).some((n) => n.endsWith(".json"))) rmSync(dir, { recursive: true, force: true });
     }
     const payloads = join(top, c.name, "payloads");
-    for (const e of dirs(payloads)) {
-      if (!e.isDirectory()) continue;
-      if (trashedAt(e.name) !== undefined) { if (old(e.name)) rmSync(join(payloads, e.name), { recursive: true, force: true }); continue; }
-      for (const f of dirs(join(payloads, e.name))) if (f.isFile() && old(f.name)) rmSync(join(payloads, e.name, f.name), { force: true });
-    }
+    for (const e of dirs(payloads)) if (e.isDirectory() && old(e.name)) rmSync(join(payloads, e.name), { recursive: true, force: true });
+    sweep(join(top, c.name));
   }
 }
 

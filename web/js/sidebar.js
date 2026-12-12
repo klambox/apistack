@@ -332,7 +332,7 @@ export function confirmDeleteFolder(c, folder) {
       : el("div", { style: "display:grid;gap:8px" },
           el("p", {}, `This deletes ${inside.length} endpoint${inside.length === 1 ? "" : "s"}${subs.length ? ` and ${subs.length} folder${subs.length === 1 ? "" : "s"} inside it` : ""}.`),
           inside.length ? el("p", { class: "hint mono", style: "overflow-wrap:anywhere" }, list) : null,
-          el("p", { class: "hint" }, "The files move to the .trash folder of your workspace, so they can be restored by hand. Their saved payloads and history move to .trash with them and are deleted from there after 30 days. Run history, learned schemas and logins are not touched. It is refused if a login profile or a flow uses one of them.")),
+          el("p", { class: "hint" }, "The files move to the .trash folder of your workspace, with their saved payloads and history, so they can be restored by hand for 30 days. Run history, learned schemas and logins are not touched. It is refused if a login profile or a flow uses one of them.")),
     run: async () => {
       try {
         const r = await api("/api/ui/folder/delete", { collection, folder, with_endpoints: !empty });

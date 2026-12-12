@@ -148,7 +148,7 @@ async function workspacePanel() {
     row("Open another workspace", el("div", { class: "row nowrap" }, input, el("button", { type: "button", class: "primary", onclick: openTyped }, "Open")),
       "Type or paste a folder. An empty folder can be turned into a new workspace. Opening another one restarts the tool's server and reloads this page there; the old address stops working."),
     err,
-    row("Keep history", keep.node, "What each run sent, kept under history/ in this workspace exactly as sent. It can hold passwords, so it is left out of git. Entries not used for this long are deleted. Deleted payloads and history stay in .trash for 30 days at most."),
+    row("Keep history", keep.node, "What each run sent, kept under history/ in this workspace exactly as sent. It can hold passwords, so it is left out of git. Entries not used for this long are deleted. Deleted endpoints, payloads and history stay in .trash for 30 days at most."),
     row("Problems in the files", s.problems.length ? el("div", { class: "set-list" }, ...s.problems.map((p) => el("div", { class: "chip fail", style: "height:auto;white-space:normal;border-radius:6px" }, p))) : el("div", { class: "chip ok" }, "None"), null),
     // Not errors: the files load fine, they are just big enough to slow every request. Orange, the "differs from default" hue.
     s.warnings?.length ? row("Warnings", el("div", { class: "set-list" }, ...s.warnings.map((p) => el("div", { class: "chip warn", style: "height:auto;white-space:normal;border-radius:6px" }, p))), "These do not stop anything. Limits come from limits: in apistack.yaml.") : null);
