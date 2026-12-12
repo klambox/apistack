@@ -32,7 +32,7 @@ describe("MCP server", () => {
 
   it("exposes the tools, and none of them can log in, approve or take a credential", async () => {
     const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(["inbox_list", "inbox_resolve", "search_endpoints", "get_endpoint", "request_run", "get_approval", "get_run_result", "auth_status", "list_variables", "get_guide", "list_payloads", "get_payload", "save_payload"]));
+    expect(names).toEqual(expect.arrayContaining(["inbox_list", "inbox_resolve", "search_endpoints", "get_endpoint", "request_run", "get_approval", "get_run_result", "auth_status", "list_variables", "get_guide", "list_payloads", "get_payload", "save_payload", "recent_changes"]));
     for (const n of names) expect(n).not.toMatch(/login|approve|secret|password/);
   });
   it("reads through the server", async () => {
@@ -46,7 +46,7 @@ describe("MCP server", () => {
     const l = JSON.parse(text(await client.callTool({ name: "request_run", arguments: { collection: "petstore", endpoint: "auth.login", env: "dev" } })));
     expect(l.status).toBe("refused");
   });
-  // Last: it leaves a notice in the inbox, which the tests above count.
+  // Last: it saves payloads and runs, which the tests above count.
   it("saves, lists and reads payloads, refuses a credential, and hands out neither secrets nor history", async () => {
     const at = { collection: "petstore", endpoint: "pets.create" };
     const call = async (name: string, args: object) => await client.callTool({ name, arguments: { ...at, ...args } }) as { isError?: boolean; content: { text: string }[] };
@@ -70,5 +70,8 @@ describe("MCP server", () => {
       ...await Promise.all(runs.map((n) => client.callTool({ name: "get_run_result", arguments: { id: n.replace(".json", "") } })))];
     expect(runs.length).toBeGreaterThan(0);
     for (const r of seen) { expect((r as { isError?: boolean }).isError).toBeFalsy(); expect(text(r)).not.toContain("only-history-has-this"); }
+    const recent = text(await client.callTool({ name: "recent_changes", arguments: {} }));
+    expect(JSON.parse(recent).changes).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "payload", name: "From MCP", by: "agent" }), expect.objectContaining({ kind: "payload", name: "Has a secret", by: "human" })]));
+    for (const secret of ["do-not-show", "only-history-has-this", PASSWORD]) expect(recent).not.toContain(secret);
   });
 });

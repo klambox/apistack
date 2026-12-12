@@ -117,6 +117,7 @@ mcp.registerTool(
   },
   (a) => wrap(() => call("POST", "/api/agent/payload", a)),
 );
+mcp.registerTool("recent_changes", { description: "What changed lately: endpoints, payloads, folders, collections and flows, with when and who (human, agent, or written outside the tool). Names and ids only; read the thing itself for its content. `complete: false` means the log was too long to read back to `since`, so some changes may show as outside the tool. Pass the `now` of your last call as `since`. Default: the last 7 days.", inputSchema: { since: z.string().optional(), limit: z.number().int().positive().optional() } }, (a) => wrap(() => call("GET", "/api/agent/recent" + qs({ since: a.since, limit: a.limit === undefined ? undefined : String(a.limit) }))));
 mcp.registerTool("auth_status", { description: "Which auth profiles are logged in. Shows status only, never a credential.", inputSchema: {} }, () => wrap(() => call("GET", "/api/agent/auth-status")));
 mcp.registerTool("inbox_list", { description: "Items the human left for you (notices and requests). Call at the start and end of every session.", inputSchema: { include_closed: z.boolean().optional() } }, (a) => wrap(() => call("GET", "/api/agent/inbox" + qs({ all: a.include_closed ? "1" : undefined }))).then(reminded));
 mcp.registerTool(

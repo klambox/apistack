@@ -46,6 +46,7 @@ export class Service {
   getEndpoint(...a: Parameters<Reading["getEndpoint"]>): ReturnType<Reading["getEndpoint"]> { return this.parts.reading.getEndpoint(...a); }
   searchEndpoints(...a: Parameters<Reading["searchEndpoints"]>): ReturnType<Reading["searchEndpoints"]> { return this.parts.reading.searchEndpoints(...a); }
   listFlows(...a: Parameters<Reading["listFlows"]>): ReturnType<Reading["listFlows"]> { return this.parts.reading.listFlows(...a); }
+  recentChanges(...a: Parameters<Reading["recentChanges"]>): ReturnType<Reading["recentChanges"]> { return this.parts.reading.recentChanges(...a); }
   inboxList(...a: Parameters<Inbox["inboxList"]>): ReturnType<Inbox["inboxList"]> { return this.parts.inbox.inboxList(...a); }
   inboxDismissAll(...a: Parameters<Inbox["inboxDismissAll"]>): ReturnType<Inbox["inboxDismissAll"]> { return this.parts.inbox.inboxDismissAll(...a); }
   inboxResolve(...a: Parameters<Inbox["inboxResolve"]>): ReturnType<Inbox["inboxResolve"]> { return this.parts.inbox.inboxResolve(...a); }

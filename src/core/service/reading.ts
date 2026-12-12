@@ -1,3 +1,4 @@
+import { recentChanges } from "../recent.js";
 import { payloadProblems } from "../payloads.js";
 import { search } from "../search.js";
 import { endpointCard } from "../card.js";
@@ -39,5 +40,6 @@ export class Reading {
     return search(this.core.ws(), q).map((h) => ({ collection: h.collection, id: h.endpoint.id, method: h.endpoint.method, path: h.endpoint.path, summary: h.endpoint.summary }));
   }
 
+  recentChanges(o?: { since?: string; limit?: number }) { return recentChanges(this.core.o.workspaceRoot, o); }
   listFlows() { return this.core.ws().flows.map((f) => ({ id: f.id, name: f.name, steps: f.steps.length, status: f.status ?? "draft" })); }
 }

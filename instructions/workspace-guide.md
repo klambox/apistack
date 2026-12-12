@@ -162,6 +162,10 @@ A response longer than `limits.response_chars` of `apistack.yaml` (default 20000
 
 Real runs teach the tool what an endpoint returns: the learned schema (`get_learned_schema`). It is not the contract. Suggest promoting fields to the human; do not copy them into the contract yourself.
 
+## What changed lately
+
+Saving or deleting a payload puts nothing in the inbox. `recent_changes` (or `apistack recent`) lists what was added, changed, moved or deleted, when, and by whom: the person, an agent, or something outside the tool (an editor, a git pull). It gives names and ids only. Call it at the start of a session with the `now` it gave you last time as `since`; without one it covers 7 days. A fresh clone or checkout makes every file look just changed.
+
 ## Flows
 
 A flow is a list of steps, each calling an endpoint (`collection/endpoint-id`) with inputs, `extract` values for later steps, `assert` checks, and `cleanup: true` for steps that undo earlier ones. Never put a login endpoint in a flow. Flows are not run by the tool yet; write them so they can be.

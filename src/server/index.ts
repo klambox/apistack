@@ -71,7 +71,7 @@ export interface ServerOptions {
 
 /** Read once at start, so it names the code that is running, not what an update has put on disk since. */
 const VERSION: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
-const AGENT_PATHS = new Set(["/api/workspace", "/api/agent/info", "/api/agent/endpoints", "/api/agent/endpoint", "/api/agent/search", "/api/agent/flows", "/api/agent/payloads", "/api/agent/payload", "/api/agent/inbox", "/api/agent/auth-status", "/api/agent/approval", "/api/agent/run", "/api/agent/observed", "/api/agent/inbox/resolve", "/api/agent/variables", "/api/agent/releases", "/api/agent/feedback"]);
+const AGENT_PATHS = new Set(["/api/workspace", "/api/agent/info", "/api/agent/endpoints", "/api/agent/endpoint", "/api/agent/search", "/api/agent/flows", "/api/agent/payloads", "/api/agent/payload", "/api/agent/recent", "/api/agent/inbox", "/api/agent/auth-status", "/api/agent/approval", "/api/agent/run", "/api/agent/observed", "/api/agent/inbox/resolve", "/api/agent/variables", "/api/agent/releases", "/api/agent/feedback"]);
 
 class HttpError extends Error { constructor(public code: number, msg: string) { super(msg); } }
 
@@ -197,6 +197,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "GET /api/agent/payloads": return send(200, service.agentListPayloads(q("collection"), q("endpoint")));
           case "GET /api/agent/payload": return send(200, service.agentGetPayload(q("collection"), q("endpoint"), q("id")));
           case "POST /api/agent/payload": { const b = await readJson(req); return send(200, service.agentSavePayload({ ...b, collection: str(b.collection, "collection"), endpoint: str(b.endpoint, "endpoint") })); }
+          case "GET /api/agent/recent": return send(200, service.recentChanges({ since: q("since") || undefined, limit: q("limit") ? Number(q("limit")) : undefined }));
           case "GET /api/agent/inbox": return send(200, service.inboxList(q("all") === "1"));
           case "GET /api/agent/variables": {
             // Read only. A dynamic variable has no stored value: the one shown is a fresh sample, and it changes on every read.

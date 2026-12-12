@@ -8,6 +8,7 @@ import { assertWorkspaceOutsideRepo } from "../core/guard.js";
 import { search } from "../core/search.js";
 import { endpointCard } from "../core/card.js";
 import { pending } from "../core/inbox.js";
+import { recentChanges } from "../core/recent.js";
 import { payloadProblems } from "../core/payloads.js";
 import { decide } from "../core/gate.js";
 import { toolVersion, compareVersions } from "../core/releases.js";
@@ -24,6 +25,7 @@ const HELP = `apistack <command> [--workspace <dir>] [--json]
   search <words...>            find endpoints (--collection <name> narrows it)
   flows                        list flows
   inbox                        items waiting for the agent
+  recent [<since>]             what changed lately and who changed it (default: 7 days)
   gate <collection>/<id> [--env <name>]   would a run need approval?
 
 Workspace: --workspace <dir> or APISTACK_WORKSPACE.`;
@@ -104,6 +106,11 @@ function main(argv: string[]): number {
     case "inbox": {
       const items = pending(ws.inbox);
       out(items.map((i) => `${i.id}  ${i.kind}/${i.type}  ${i.status}  ${i.message ?? ""}`).join("\n") || "inbox is empty", items);
+      return 0;
+    }
+    case "recent": {
+      const r = recentChanges(dir, { since: rest[0] });
+      out(r.changes.map((c) => `${c.at}  ${c.kind} ${c.action}  ${[c.collection, c.endpoint ?? c.id].filter(Boolean).join("/")}${c.name ? ` "${c.name}"` : ""}  by ${c.by}`).join("\n") || `nothing changed since ${r.since}`, r);
       return 0;
     }
     case "gate": {

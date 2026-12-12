@@ -186,7 +186,6 @@ export class Payloads {
     mkdirSync(payloadDir(root, collection, endpoint), { recursive: true });
     writeAtomic(payloadFile(root, collection, endpoint, id), text, "utf8");
     this.core.audit.write({ type: old ? "payload_saved" : "payload_created", actor: actor === "ai" ? "agent" : "human", collection, endpoint, payload: id });
-    if (actor === "human" && !old) this.core.notice("payload.added", { collection, endpoint }, `Human saved a payload "${name}" for ${collection}/${endpoint}.`);
     return { id, hash: hashOf(text) };
   }
 
@@ -201,7 +200,6 @@ export class Payloads {
     writeAtomic(dest, readFileSync(file, "utf8"), "utf8");
     unlinkSync(file);
     this.core.audit.write({ type: "payload_deleted", actor: "human", collection, endpoint, payload: id });
-    this.core.notice("payload.removed", { collection, endpoint }, `Human deleted a payload of ${collection}/${endpoint}. Its file is in .trash.`);
     return { trashed: dest };
   }
 }

@@ -5,8 +5,9 @@ You are working with a human on an API workspace through apistack. This file is 
 ## Start and end of every session
 
 1. Call `inbox_list` before anything else. Handle each item: read it, do the work, then close it with `inbox_resolve` and a short note. If you cannot finish, set it to `needs_human` and say what you need.
-2. Call `inbox_list` again before you finish. The human may have added items while you worked.
-3. If no one has asked you for anything, say what is waiting in the inbox and ask what to do first.
+2. Then call `recent_changes` to see what was edited since last time (endpoints, payloads, folders, flows), so you do not work from what you remember.
+3. Call `inbox_list` again before you finish. The human may have added items while you worked.
+4. If no one has asked you for anything, say what is waiting in the inbox and ask what to do first.
 
 ## What you may do
 
