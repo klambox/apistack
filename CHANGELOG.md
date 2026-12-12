@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.16.0
 
+- An older apistack reports an `apistack.yaml` with `history` (written when you change how long history is kept) as invalid. Update every machine that uses the workspace.
 - Payloads: a new tab to keep requests per endpoint. Save, edit, copy and delete them; files live under `payloads/` in your workspace. Deleting an endpoint or folder moves its payloads to `.trash`; renaming a collection keeps them. Login endpoints have none.
 - AI clients can list, read and save payloads (`list_payloads`, `get_payload`, `save_payload`). They cannot save credentials and see secret fields blanked.
 - A payload you save is stored exactly as written, secrets included, and your agent can read the file.

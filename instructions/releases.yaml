@@ -1,6 +1,22 @@
 # What each version changed, newest first. One source for the About page, `apistack release-notes`, the MCP tool and the
 # "tool updated" item an agent finds in its inbox. A version without an entry fails the tests.
 # agent_actions: what an AI working in a workspace has to do or check. Leave it out when there is nothing.
+- version: 0.16.0
+  date: "2026-12-13"
+  summary: A Payloads tab keeps the requests of each endpoint, with a history of what was sent, a calendar and grouping.
+  breaking: false
+  changes:
+    - New Payloads tab. Save, edit, copy and delete requests per endpoint; they live under `payloads/` in the workspace.
+    - Every run keeps what it sent under `history/`, as sent, passwords typed into the request included. It is kept out of git; unused entries are deleted after 90 days (Settings, Workspace).
+    - Everything deleted is removed from `.trash` 30 days later. This applies to what is already there, on the first start of this version.
+    - Payloads can be searched by day in a calendar, grouped by date, type or status, and shown compact or one a row.
+    - AI clients can list, read and save payloads, and ask what changed lately with `recent_changes`.
+    - One button style across the tool, and smaller chips.
+    - An older apistack reports an apistack.yaml with `history` (written when you change how long history is kept) as invalid; update every machine that uses the workspace.
+  agent_actions:
+    - Read the part on saved payloads in `apistack guide`.
+    - Do not read, copy or quote files under `history/`; use `get_run_result` for what a run did.
+    - Never put a credential into a payload. Call `recent_changes` to see what the human changed.
 - version: 0.15.0
   date: "2026-12-08"
   summary: Collections that log in at the same address can share a login, and Enter works in dialogs.

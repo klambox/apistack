@@ -4,6 +4,7 @@ API documentation and testing as plain files, for AI agents and humans working o
 
 - Endpoints, flows and login profiles are YAML files with JSON Schema contracts, one file each, easy to search, read and review in git.
 - A local web UI lets a person manage collections, edit and try endpoints in a JSON editor, and hand work to an agent through an inbox.
+- A Payloads tab keeps the requests of each endpoint: the ones you save and what every run sent, searched by day in a calendar and grouped by date, type or status.
 - What an endpoint really returned is kept apart from what it is documented to return. You promote the learned fields into the contract piece by piece.
 - A human approval gate sits between an agent and your API. An agent can request a run; it can never log in or approve its own request, and the tool never hands it a login token or password. What a run sends, and what you save as a payload, is kept as written in your workspace files (`history/`, which is left out of git, and `payloads/`). Passwords typed into a request are in there, and an agent that can read your files can read them, so put no secret in a request that it should not see.
 - Works with any AI tool that can start a local MCP server (for example Cursor, Cline, Continue, Zed), and with any agent that can read files and call the CLI.
