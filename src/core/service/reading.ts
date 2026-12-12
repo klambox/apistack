@@ -1,3 +1,4 @@
+import { payloadProblems } from "../payloads.js";
 import { search } from "../search.js";
 import { endpointCard } from "../card.js";
 import { pending as pendingInbox } from "../inbox.js";
@@ -17,7 +18,7 @@ export class Reading {
       collections: w.collections.map((c) => ({ name: c.meta.name, title: c.meta.title, description: c.meta.description, endpoints: c.endpoints.length })),
       flows: w.flows.length,
       inbox_waiting: pendingInbox(w.inbox).length,
-      problems: w.problems,
+      problems: [...w.problems, ...payloadProblems(this.core.o.workspaceRoot)],
       warnings: w.warnings,
     };
   }

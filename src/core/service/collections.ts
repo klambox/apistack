@@ -1,3 +1,4 @@
+import { payloadCounts } from "../payloads.js";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseDocument, stringify } from "yaml";
@@ -130,6 +131,7 @@ export class Collections {
     const environmentsHash = hashOf(readFileSync(join(this.core.o.workspaceRoot, "apistack.yaml"), "utf8"));
     const w = this.core.ws();
     const auth = await this.auth.authStatus();
+    const payloads = payloadCounts(this.core.o.workspaceRoot);
     return {
       environments_hash: environmentsHash,
       environments: w.meta.environments,
@@ -142,7 +144,7 @@ export class Collections {
           shared_with: Object.fromEntries(auth.filter((a) => a.collection === c.meta.name && a.profile === name && a.shared_with).map((a) => [a.env, a.shared_with])),
         })),
         folders: c.folderList,
-        endpoints: c.endpoints.map((e) => ({ id: e.id, folder: c.folders[e.id] ?? "", method: e.method, path: e.path, summary: e.summary, tags: e.tags ?? [], role: e.role, safety: e.safety, requires_human: e.requires_human, status: e.status ?? "draft" })),
+        endpoints: c.endpoints.map((e) => ({ id: e.id, payloads: payloads[`${c.meta.name}/${e.id}`] ?? 0, folder: c.folders[e.id] ?? "", method: e.method, path: e.path, summary: e.summary, tags: e.tags ?? [], role: e.role, safety: e.safety, requires_human: e.requires_human, status: e.status ?? "draft" })),
       })),
     };
   }

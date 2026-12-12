@@ -21,7 +21,7 @@ const HELP = `apistack ${VERSION}: API docs and tests for AI agents and humans
   apistack mcp                    MCP server on stdio for AI clients; set APISTACK_WORKSPACE
   apistack guide                  the working guide and rules for AI agents (what AGENTS.md points to)
   apistack release-notes [--since x.y.z]   what changed, and what an AI has to do about it
-  apistack schema <kind>          print a JSON Schema: workspace, collection, endpoint, flow, auth-profile, inbox-item
+  apistack schema <kind>          print a JSON Schema: workspace, collection, endpoint, flow, auth-profile, inbox-item, payload
   apistack agents [dir]           write or refresh AGENTS.md in a workspace (your own text outside the block is kept)
   apistack collection create|rename ...   make a collection, or rename one with everything that belongs to it
   apistack import openapi <file|url> --collection <name> [--folders by-tag] [--overwrite] [--dry-run]
@@ -79,7 +79,7 @@ async function agents(args) {
   return 0;
 }
 
-const SCHEMAS = ["workspace", "collection", "endpoint", "flow", "auth-profile", "inbox-item"];
+const SCHEMAS = ["workspace", "collection", "endpoint", "flow", "auth-profile", "inbox-item", "payload"];
 function schema(args) {
   const k = args[0];
   if (!SCHEMAS.includes(k)) { console.error(`Usage: apistack schema <${SCHEMAS.join("|")}>`); return 2; }

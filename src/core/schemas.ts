@@ -14,7 +14,7 @@ const addFormats = ((addFormatsModule as unknown as { default?: (a: unknown) => 
 // Schemas live in the repo, not in the workspace, so a workspace cannot loosen its own rules.
 const SCHEMA_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "schemas");
 
-export type SchemaName = "workspace" | "collection" | "endpoint" | "flow" | "inbox-item";
+export type SchemaName = "workspace" | "collection" | "endpoint" | "flow" | "inbox-item" | "payload";
 
 let ajv: Ajv2020 | undefined;
 

@@ -6,6 +6,7 @@ import { heldForEndpoint, onRunsChange } from "./history.js";
 import { layout, childFolders } from "./order.js";
 import { S, onTree, reload, select, setQuery, toggleOpen, envOf, visibleEnvs, collectionOf, colLabel, counterMode, isPinned, togglePin, unpinAll } from "./state.js";
 import { counts, countTip } from "./counts.js";
+import { payloadNames } from "./payload-index.js";
 import { statusKind, profileStatus, editCollection, shareRow } from "./auth.js";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
@@ -32,7 +33,10 @@ export function buildSidebar(root, workspaceName) {
 
   function render() {
     const q = accentFold(S.q.trim());
-    const match = (e, c) => !q || accentFold(`${c.name} ${c.title ?? ""} ${e.id} ${e.folder ?? ""} ${e.method} ${e.path} ${e.summary ?? ""} ${e.tags.join(" ")}`).includes(q);
+    const pl = S.section === "payloads";
+    root.classList.toggle("payload-mode", pl);
+    search.placeholder = pl ? "Search endpoints and payloads" : "Search endpoints"; search.setAttribute("aria-label", search.placeholder);
+    const match = (e, c) => !q || accentFold(`${c.name} ${c.title ?? ""} ${e.id} ${e.folder ?? ""} ${e.method} ${e.path} ${e.summary ?? ""} ${e.tags.join(" ")}${pl ? " " + payloadNames(c.name, e.id) : ""}`).includes(q);
     const out = [];
     S.cols.forEach((c, idx) => {
       const eps = c.endpoints.filter((e) => match(e, c));
@@ -48,9 +52,9 @@ export function buildSidebar(root, workspaceName) {
         el("span", { class: "name ell", onclick: () => toggleOpen(c.name), title: (c.title ? `${c.title} · ${c.name}` : c.name) + (c.description ? `\n${c.description}` : "") }, colLabel(c)),
         overlay(iconButton("plus", "New endpoint in " + colLabel(c), () => newEndpoint(c.name))),
         // The status dot lives in the indicator column and an empty slot holds the action column, so the dot lines up with the counts below it.
-        ind(st ? dot(statusKind(st.status), `${st.profile.name} in ${env?.name}: ${st.status.replaceAll("_", " ")}`) : null),
+        ind(pl ? payloadChip(eps.reduce((n, e) => n + (e.payloads ?? 0), 0)) : st ? dot(statusKind(st.status), `${st.profile.name} in ${env?.name}: ${st.status.replaceAll("_", " ")}`) : null),
         collectionMore(c, idx, move));
-      dropTarget(head, c.name, "");   // an endpoint dropped on the collection name goes to its top level
+      if (!pl) dropTarget(head, c.name, "");   // an endpoint dropped on the collection name goes to its top level
       head.addEventListener("dragover", (e) => {
         if (!dragFrom || dragFrom === c.name) return;
         e.preventDefault();
@@ -86,6 +90,13 @@ const ind = (...kids) => { const k = kids.filter(Boolean); return k.length ? el(
 
 /** A tool that appears over the end of the name on hover or focus, taking no room of its own (a zero-width anchor). Not shown on touch: the row's "..." menu has the same action. */
 const overlay = (btn) => el("span", { class: "ovl hover-only" }, btn);
+
+/** How many payloads are saved: the Payloads tab's counter. Nothing when none. */
+function payloadChip(n) {
+  if (!n) return null;
+  const tip = `${n} saved payload${n === 1 ? "" : "s"}`;
+  return el("span", { class: "ep-runs", "data-tip": tip, role: "img", "aria-label": tip }, String(n));
+}
 
 /** A login endpoint has no run history (it is run with Log in), so the slot at the right of the row, where other endpoints show their count, holds a key. */
 function loginMark() {
@@ -208,8 +219,11 @@ const folderKey = (c, p) => `${c.name}/${p}`;   // a collection name never conta
 function tree(c, eps, q) {
   const all = new Set(q ? [] : (c.folders ?? []));
   for (const e of eps) for (let p = e.folder ?? ""; p; p = parentOf(p)) all.add(p);
-  const mode = counterMode();
-  const num = counts(eps, (id) => heldForEndpoint(c.name, id), mode);
+  // On the Payloads tab the numbers are saved payloads, and a folder's is the sum of the rows under it.
+  const pl = S.section === "payloads";
+  const stored = new Map(eps.map((e) => [e.id, e.payloads ?? 0]));
+  const mode = pl ? "payloads" : counterMode();
+  const num = counts(eps, (id) => (pl ? stored.get(id) : heldForEndpoint(c.name, id)), pl ? "history" : mode);
   const lay = layout(eps, (id) => isPinned(c.name, id));
   const level = (parent, depth) => {
     const rows = [];
@@ -221,9 +235,9 @@ function tree(c, eps, q) {
           el("span", { class: "caret" + (open ? " open" : "") }, icon("chevron"))),
         el("span", { class: "name ell", onclick: () => toggleOpen(folderKey(c, p)), title: p }, name),
         overlay(iconButton("plus", "New endpoint in " + p, () => newEndpoint(c.name, p))),
-        ind(countChip("folder", mode, num.folder.get(p))),
-        folderMore(c, p));
-      dropTarget(foldRow, c.name, p);
+        ind(pl ? payloadChip(num.folder.get(p)) : countChip("folder", mode, num.folder.get(p))),
+        pl ? null : folderMore(c, p));
+      if (!pl) dropTarget(foldRow, c.name, p);
       rows.push(foldRow);
       if (open) rows.push(...level(p, depth + 1));
     }
@@ -241,11 +255,11 @@ function tree(c, eps, q) {
 function endpointRow(c, e, depth, pinnedRow = false, mode = "history", num = { endpoint: new Map() }) {
   const pinned = isPinned(c.name, e.id);
   const where = e.folder ? ` (in ${e.folder})` : "";
-  return el("div", { class: "ep-wrap" + (pinned ? " pinned" : ""), draggable: "true",
+  return el("div", { class: "ep-wrap" + (pinned ? " pinned" : ""), draggable: S.section === "payloads" ? "false" : "true",
     ondragstart: (ev) => { dragEp = { collection: c.name, id: e.id, folder: e.folder ?? "" }; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", e.id); ev.currentTarget.classList.add("dragging"); },
     ondragend: clearDrop },
     el("button", { type: "button", class: "ep" + (e.role === "login" ? " login" : ""), style: `padding-left:${endpointPad(depth)}`, "aria-current": String(S.sel?.collection === c.name && S.sel?.endpoint === e.id), title: (e.summary ?? e.path) + (pinnedRow ? where : ""), onclick: () => { select(c.name, e.id); document.querySelector("aside.side")?.classList.remove("open"); } },
-      methodBadge(e.method), el("span", { class: "id ell" }, e.id), ind(e.role === "login" ? loginMark() : countChip("endpoint", mode, num.endpoint.get(e.id)))),
+      methodBadge(e.method), el("span", { class: "id ell" }, e.id), ind(e.role === "login" ? loginMark() : mode === "payloads" ? payloadChip(num.endpoint.get(e.id)) : countChip("endpoint", mode, num.endpoint.get(e.id)))),
     iconButton("pin", pinned ? `Unpin ${e.id}` : `Pin ${e.id} to the top`, () => togglePin(c.name, e.id), { "aria-pressed": String(pinned), class: "icon ep-pin act" }));
 }
 
@@ -318,7 +332,7 @@ export function confirmDeleteFolder(c, folder) {
       : el("div", { style: "display:grid;gap:8px" },
           el("p", {}, `This deletes ${inside.length} endpoint${inside.length === 1 ? "" : "s"}${subs.length ? ` and ${subs.length} folder${subs.length === 1 ? "" : "s"} inside it` : ""}.`),
           inside.length ? el("p", { class: "hint mono", style: "overflow-wrap:anywhere" }, list) : null,
-          el("p", { class: "hint" }, "The files move to the .trash folder of your workspace, so they can be restored by hand. Run history, learned schemas and logins are not touched. It is refused if a login profile or a flow uses one of them.")),
+          el("p", { class: "hint" }, "The files move to the .trash folder of your workspace, so they can be restored by hand. Their saved payloads move to .trash with them. Run history, learned schemas and logins are not touched. It is refused if a login profile or a flow uses one of them.")),
     run: async () => {
       try {
         const r = await api("/api/ui/folder/delete", { collection, folder, with_endpoints: !empty });

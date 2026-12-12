@@ -8,6 +8,7 @@ import { Auth } from "./service/auth.js";
 import { DocsEditing } from "./service/docs.js";
 import { Collections } from "./service/collections.js";
 import { Feedback } from "./service/feedback.js";
+import { Payloads } from "./service/payloads.js";
 import type { AuditLog } from "./audit.js";
 import type { ServiceOptions } from "./service/shared.js";
 
@@ -34,8 +35,9 @@ export class Service {
     const docs = new DocsEditing(core);
     const collections = new Collections(core, auth);
     const feedback = new Feedback(core);
+    const payloads = new Payloads(core);
     this.audit = core.audit;
-    this.parts = { core, reading, inbox, learning, runs, approvals, auth, docs, collections, feedback };
+    this.parts = { core, reading, inbox, learning, runs, approvals, auth, docs, collections, feedback, payloads };
   }
 
   ws(...a: Parameters<Core["ws"]>): ReturnType<Core["ws"]> { return this.parts.core.ws(...a); }
@@ -87,6 +89,13 @@ export class Service {
   humanFeedbackSource(...a: Parameters<Feedback["humanFeedbackSource"]>): ReturnType<Feedback["humanFeedbackSource"]> { return this.parts.feedback.humanFeedbackSource(...a); }
   humanSaveFeedback(...a: Parameters<Feedback["humanSaveFeedback"]>): ReturnType<Feedback["humanSaveFeedback"]> { return this.parts.feedback.humanSaveFeedback(...a); }
   humanDeleteFeedback(...a: Parameters<Feedback["humanDeleteFeedback"]>): ReturnType<Feedback["humanDeleteFeedback"]> { return this.parts.feedback.humanDeleteFeedback(...a); }
+  humanPayloads(...a: Parameters<Payloads["humanPayloads"]>): ReturnType<Payloads["humanPayloads"]> { return this.parts.payloads.humanPayloads(...a); }
+  humanPayloadNames(...a: Parameters<Payloads["humanPayloadNames"]>): ReturnType<Payloads["humanPayloadNames"]> { return this.parts.payloads.humanPayloadNames(...a); }
+  agentListPayloads(...a: Parameters<Payloads["agentListPayloads"]>): ReturnType<Payloads["agentListPayloads"]> { return this.parts.payloads.agentListPayloads(...a); }
+  agentGetPayload(...a: Parameters<Payloads["agentGetPayload"]>): ReturnType<Payloads["agentGetPayload"]> { return this.parts.payloads.agentGetPayload(...a); }
+  humanSavePayload(...a: Parameters<Payloads["humanSavePayload"]>): ReturnType<Payloads["humanSavePayload"]> { return this.parts.payloads.humanSavePayload(...a); }
+  agentSavePayload(...a: Parameters<Payloads["agentSavePayload"]>): ReturnType<Payloads["agentSavePayload"]> { return this.parts.payloads.agentSavePayload(...a); }
+  humanDeletePayload(...a: Parameters<Payloads["humanDeletePayload"]>): ReturnType<Payloads["humanDeletePayload"]> { return this.parts.payloads.humanDeletePayload(...a); }
   knows(...a: Parameters<Learning["knows"]>): ReturnType<Learning["knows"]> { return this.parts.learning.knows(...a); }
   validatePart(...a: Parameters<Learning["validatePart"]>): ReturnType<Learning["validatePart"]> { return this.parts.learning.validatePart(...a); }
   readObserved(...a: Parameters<Learning["readObserved"]>): ReturnType<Learning["readObserved"]> { return this.parts.learning.readObserved(...a); }

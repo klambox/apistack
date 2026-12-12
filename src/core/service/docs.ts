@@ -4,6 +4,7 @@ import { parse, parseDocument, stringify } from "yaml";
 import { validate } from "../schemas.js";
 import type { Endpoint } from "../types.js";
 import { writeAtomic } from "../atomic.js";
+import { trashPayloads } from "../payloads.js";
 import { ENDPOINT_ID, hashOf } from "./shared.js";
 import type { Core } from "./core.js";
 
@@ -77,6 +78,7 @@ export class DocsEditing {
       mkdirSync(dirname(dest), { recursive: true });
       writeAtomic(dest, readFileSync(p, "utf8"), "utf8");
     }
+    for (const e of inside) trashPayloads(this.core.o.workspaceRoot, collection, e.id);
     for (const p of files) unlinkSync(p);
     for (const d of dirs.sort((a, b) => b.length - a.length)) rmdirSync(d);
     this.core.audit.write({ type: "folder_deleted", actor: "human", collection, folder: f, endpoints: files.length, with_endpoints: true });
@@ -239,6 +241,7 @@ export class DocsEditing {
     mkdirSync(trash, { recursive: true });
     const dest = join(trash, `${id}.${new Date().toISOString().replace(/[:.]/g, "-")}.yaml`);
     writeAtomic(dest, text, "utf8");
+    trashPayloads(this.core.o.workspaceRoot, collection, id);
     unlinkSync(file);
     this.core.audit.write({ type: "endpoint_deleted", actor: "human", collection, endpoint: id });
     this.core.notice("endpoint.removed", { collection, endpoint: id }, `Human deleted ${collection}/${id}. Its file is in .trash.`);

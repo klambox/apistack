@@ -8,6 +8,7 @@ import { validate } from "./schemas.js";
 import { renameCollectionInWatches } from "./watch.js";
 import { loadWorkspace } from "./workspace.js";
 import { writeAtomic } from "./atomic.js";
+import { renameCollectionPayloads } from "./payloads.js";
 
 const NAME = /^[a-z0-9][a-z0-9_-]*$/;
 
@@ -43,7 +44,7 @@ export function createCollection(root: string, name: string, o: CreateOptions = 
 
 export interface RenameReport {
   from: string; to: string;
-  credentials: number; runs: number; approvals: number; flows: number; inbox: number; profiles: number; watches: number;
+  credentials: number; runs: number; approvals: number; flows: number; inbox: number; profiles: number; watches: number; payloads: number;
   warnings: string[];
 }
 
@@ -68,7 +69,7 @@ export async function renameCollection(root: string, from: string, to: string, s
   if (secrets.isLocked?.()) throw new Error("The token vault is locked. Unlock it (Settings, Tokens) first, so the saved logins can move with the collection.");
 
   const warnings: string[] = [];
-  const rep: RenameReport = { from, to, credentials: 0, runs: 0, approvals: 0, flows: 0, inbox: 0, profiles: 0, watches: 0, warnings };
+  const rep: RenameReport = { from, to, credentials: 0, runs: 0, approvals: 0, flows: 0, inbox: 0, profiles: 0, watches: 0, payloads: 0, warnings };
   const envIds = ws.meta.environments.map((e) => e.id);
   const profiles = Object.keys(col.meta.auth_profiles ?? {});
 
@@ -131,6 +132,7 @@ export async function renameCollection(root: string, from: string, to: string, s
       return hit;
     });
   }
+  touch("payloads", () => { rep.payloads = renameCollectionPayloads(root, from, to); return true; });
   touch("watches", () => { rep.watches = renameCollectionInWatches(root, from, to); return true; });
 
   // 4. The old logins go last, once the new key is in use.
@@ -145,7 +147,7 @@ export async function renameCollection(root: string, from: string, to: string, s
 }
 
 export function formatRename(r: RenameReport): string {
-  const lines = [`Renamed ${r.from} to ${r.to}.`, `  moved: ${r.credentials} saved login(s), ${r.runs} run record(s), ${r.approvals} approval(s), ${r.flows} flow(s), ${r.inbox} inbox item(s), ${r.profiles} borrowed login profile(s), ${r.watches} watch(es). The folder (with its observed data) was renamed and recorded in audit.log.`];
+  const lines = [`Renamed ${r.from} to ${r.to}.`, `  moved: ${r.credentials} saved login(s), ${r.runs} run record(s), ${r.approvals} approval(s), ${r.flows} flow(s), ${r.inbox} inbox item(s), ${r.payloads} saved payload(s), ${r.profiles} borrowed login profile(s), ${r.watches} watch(es). The folder (with its observed data) was renamed and recorded in audit.log.`];
   for (const w of r.warnings) lines.push(`  note: ${w}`);
   return lines.join("\n");
 }

@@ -11,6 +11,7 @@ import { attachWatchTools } from "./watch-editor.js";
 import * as Watch from "./watch.js";
 import { runsFor, addRun, dropRun, onRunsCleared } from "./history.js";
 import { renderSchema } from "./schema.js";
+import { renderPayloads } from "./payloads.js";
 
 const MARKS = ["human_verified", "do_not_modify", "needs_review"];
 const TABS = [["docs", "Docs"], ["schema", "Schema"]];
@@ -56,6 +57,7 @@ export function buildMain(root) {
   onTree(() => { if (barHost && S.sel) barHost.replaceChildren(collectionBar(S.sel.collection)); });
   const render = () => {
     current?.destroy.forEach((d) => d()); current = null;
+    if (S.section === "payloads") { barHost = null; renderPayloads(root); return; }
     if (S.sel && !S.cols.length) return; // still loading; the first reload re-renders
     if (!S.sel) { root.replaceChildren(el("div", { class: "empty" }, "Select an endpoint on the left, or create a collection to start.")); return; }
     renderEndpoint(root);
@@ -443,7 +445,7 @@ function renderDocs(inner, { collection, data, reloadPage, setActions, ctx }) {
   function confirmDelete() {
     confirmRemove({
       title: `Delete ${ep.id}?`, keep: "Keep it", action: "Delete",
-      text: `${ep.method} ${ep.path} will be removed from ${collection}. Its file moves to the .trash folder of your workspace, so it can be restored by hand. Run history, learned schemas and logins are not touched.`,
+      text: `${ep.method} ${ep.path} will be removed from ${collection}. Its file and its saved payloads move to the .trash folder of your workspace, so they can be restored by hand. Run history, learned schemas and logins are not touched.`,
       run: async () => {
         try { await api("/api/ui/endpoint/delete", { collection, id: ep.id, base_hash: data.hash }); stopGuarding(); unpinAll(collection, [ep.id]); toast("Endpoint deleted", "ok"); await reload({ force: true }); }   // reload drops the selection of a deleted endpoint and redraws the page
         catch (e) { toast(e.message, "fail"); }

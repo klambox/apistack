@@ -10,7 +10,8 @@ You are working with a human on an API workspace through apistack. This file is 
 
 ## What you may do
 
-- Read: search endpoints, read endpoint cards, schemas, flows, run results (already redacted), and the learned schema of an endpoint (`get_learned_schema`).
+- Read: search endpoints, read endpoint cards, schemas, flows, run results (already redacted), the learned schema of an endpoint (`get_learned_schema`), and saved payloads (`list_payloads`, `get_payload`).
+- Save a request as a payload (`save_payload`) when it is worth reusing. No credentials in it.
 - Write drafts: create or change endpoints and flows. New material goes to `drafts/` unless the human asks otherwise.
 - Propose changes to anything marked `human_verified`, `do_not_modify`, or with `status: verified`. A proposal is a change the human reviews; do not write it directly.
 - Request a run. The server decides whether the human must approve it. Tell the human when an approval is waiting.

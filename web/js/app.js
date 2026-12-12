@@ -3,7 +3,8 @@ import { wordmark } from "./wordmark.js";
 import { el, api, icon, logo, iconButton, popover, closePopovers, store, toast, envDot } from "./dom.js";
 import { buildSidebar } from "./sidebar.js";
 import { buildMain } from "./docs.js";
-import { reload, S } from "./state.js";
+import { reload, setSection, S } from "./state.js";
+import { buildPayloadPanel } from "./payloads.js";
 import { openSettings } from "./settings.js";
 import { openHelp } from "./help.js";
 import { onLock, refreshLock } from "./lock.js";
@@ -56,12 +57,13 @@ app.append(
   el("header", { class: "top" }, menuBtn,
     // As wide as the left panel, so the tabs start where the page in the middle does.
     el("div", { class: "top-side" }, el("h1", { class: "brand", "aria-label": "apistack" }, logo(22), wordmark()), version),
-    buildTabs(),
+    buildTabs(undefined, setSection),
     el("span", { class: "grow" }), lockBtn, approvalsBtn, clearRunsBtn, inboxBtn, themeBtn, helpBtn, settingsBtn),
   el("div", { class: "body" }, side, main));
 const bodyEl = app.querySelector(".body");
 drawTheme();
 buildSidebar(side, wsName);
+buildPayloadPanel(side);
 buildMain(main);
 buildWatchPanel(bodyEl);
 buildSideResizer(bodyEl, side);

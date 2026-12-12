@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Payloads: a new tab to keep requests per endpoint. Save, edit, copy and delete them; files live under `payloads/` in your workspace. Deleting an endpoint or folder moves its payloads to `.trash`; renaming a collection keeps them. Login endpoints have none.
+- AI clients can list, read and save payloads (`list_payloads`, `get_payload`, `save_payload`). They cannot save credentials and see secret fields blanked.
+- A payload you save is stored exactly as written, secrets included, and your agent can read the file.
 - One button style across the tool: actions are quiet (no fill, no border) and each view has at most one filled button. Edit, Cancel and the feedback actions are icons. Removing turns red when you point at it or focus it, and is filled red only in the dialog that asks; the safe answer there is still the focused one.
 
 ## 0.15.0

@@ -8,6 +8,7 @@ import { assertWorkspaceOutsideRepo } from "../core/guard.js";
 import { search } from "../core/search.js";
 import { endpointCard } from "../core/card.js";
 import { pending } from "../core/inbox.js";
+import { payloadProblems } from "../core/payloads.js";
 import { decide } from "../core/gate.js";
 import { toolVersion, compareVersions } from "../core/releases.js";
 import { lastVersion } from "../core/update-notice.js";
@@ -56,6 +57,7 @@ function main(argv: string[]): number {
 
   switch (cmd) {
     case "info": {
+      const problems = [...ws.problems, ...payloadProblems(dir)];
       const last = lastVersion(dir);   // read only: the server records it and tells the inbox
       const updated = compareVersions(last, toolVersion()) < 0 ? `UPDATED since ${last} (now ${toolVersion()}): run \`apistack release-notes --since ${last}\`` : "";
       out(
@@ -63,13 +65,13 @@ function main(argv: string[]): number {
           updated,
           `${ws.meta.name}: ${ws.collections.length} collection(s), ${ws.collections.reduce((n, c) => n + c.endpoints.length, 0)} endpoint(s), ${ws.flows.length} flow(s), ${pending(ws.inbox).length} inbox item(s) waiting`,
           `environments: ${ws.meta.environments.map((e) => e.name + (e.production ? " (production)" : "")).join(", ")}`,
-          ws.problems.length ? `PROBLEMS:\n${ws.problems.map((p) => "  - " + p).join("\n")}` : "no validation problems",
+          problems.length ? `PROBLEMS:\n${problems.map((p) => "  - " + p).join("\n")}` : "no validation problems",
           ws.warnings.length ? `WARNINGS (not errors):\n${ws.warnings.map((p) => "  - " + p).join("\n")}` : "",
           values.timing ? `timing: loaded in ${Math.round(lastLoadStats.ms)} ms, ${lastLoadStats.files} files looked at, ${lastLoadStats.parsed} parsed, ${lastLoadStats.reread} re-read for a hash check, ${lastLoadStats.resolved} endpoints with $refs resolved, endpoint files ${Math.round(lastLoadStats.endpointBytes / 1024)} KB` : "",
         ].filter(Boolean).join("\n"),
-        { name: ws.meta.name, problems: ws.problems, warnings: ws.warnings, ...(values.timing ? { timing: lastLoadStats } : {}) },
+        { name: ws.meta.name, problems, warnings: ws.warnings, ...(values.timing ? { timing: lastLoadStats } : {}) },
       );
-      return ws.problems.length ? 1 : 0;
+      return problems.length ? 1 : 0;
     }
     case "collections":
       out(ws.collections.map((c) => `${c.meta.name}  (${c.endpoints.length} endpoints)  ${c.meta.title ? c.meta.title + "  " : ""}${c.meta.description ?? ""}`).join("\n"), ws.collections.map((c) => c.meta));

@@ -7,12 +7,13 @@ import { el, store } from "./dom.js";
  */
 export const TABS = [
   { id: "docs", label: "API Docs", ready: true },
+  { id: "payloads", label: "Payloads", ready: true },
   { id: "flows", label: "Flows", ready: false },   // comes after the docs are solid
 ];
 
 export function buildTabs(tabs = TABS, onSelect = () => {}) {
   const shown = tabs.filter((t) => t.ready);
-  const saved = store.get("tab", null);
+  const saved = store.get("section", null);
   let current = shown.some((t) => t.id === saved) ? saved : shown[0]?.id;
   const buttons = shown.map((t) => el("button", { type: "button", role: "tab", "data-tab": t.id, onclick: () => select(t.id) }, t.label));
   const nav = el("nav", { class: "tabs", role: "tablist", "aria-label": "Sections" }, ...buttons);
@@ -20,10 +21,11 @@ export function buildTabs(tabs = TABS, onSelect = () => {}) {
     for (const b of buttons) { const on = b.dataset.tab === current; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; }
   }
   function select(id) {
-    const changed = id !== current;
-    current = id; store.set("tab", id); mark();
-    nav.querySelector(`[data-tab="${id}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    if (changed) onSelect(id);
+    const before = current, changed = id !== current;
+    const show = (to) => { current = to; store.set("section", to); mark(); nav.querySelector(`[data-tab="${to}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); };
+    show(id);
+    // Leaving a page with unsaved edits can be refused; the strip then goes back to where the page still is.
+    if (changed) Promise.resolve(onSelect(id)).then((ok) => { if (ok === false) show(before); });
   }
   nav.addEventListener("keydown", (e) => {
     const i = buttons.indexOf(document.activeElement), n = buttons.length;
@@ -37,5 +39,7 @@ export function buildTabs(tabs = TABS, onSelect = () => {}) {
     e.preventDefault(); nav.scrollLeft += e.deltaY;
   }, { passive: false });
   mark();
+  // A saved tab can start outside a narrow strip; bring it into view once the header is on the page.
+  requestAnimationFrame(() => nav.querySelector(`[data-tab="${current}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }));
   return nav;
 }

@@ -34,6 +34,33 @@ const rememberPayload = (key, text) => { pending.set(key, text); flushSoon(); };
 addEventListener("pagehide", flushPayloads);
 const draftFor = (key) => { let d = drafts.get(key); if (!d) { d = { hrows: [], text: savedPayload(key) }; drafts.set(key, d); } return d; };
 
+/** The Docs draft's JSON for a request: what loadDraft would write. */
+const draftText = ({ request, form }) => { const { headers, body, ...rest } = request; return JSON.stringify(form || body === undefined ? rest : { ...rest, body }, null, 2); };
+/** True when API Docs already holds different text for this endpoint and environment. */
+export function differsFromDraft(x) {
+  const have = drafts.get(`${x.collection}/${x.endpoint}/${x.env}`)?.text ?? savedPayload(`${x.collection}/${x.endpoint}/${x.env}`);
+  if (have == null) return false;
+  try { return JSON.stringify(JSON.parse(have)) !== JSON.stringify(JSON.parse(draftText(x))); } catch { return true; }
+}
+
+/**
+ * Puts a saved payload into the Docs tab's draft for an endpoint and environment, the same place typing there goes, so opening Docs
+ * shows it ready to run. Secret form fields are filled for this visit but not written to the browser's storage.
+ */
+export function loadDraft({ collection, endpoint, env, request, form }) {
+  const key = `${collection}/${endpoint}/${env}`;
+  const d = draftFor(key);
+  const { headers, body } = request;
+  d.hrows = Object.entries(headers ?? {}).map(([k, v]) => ({ k, v: String(v) }));
+  d.text = draftText({ request, form });
+  rememberPayload(key, d.text);
+  if (form) {
+    d.form = Object.fromEntries(Object.entries(body ?? {}).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => [k, typeof v === "boolean" ? v : String(v)]));
+    rememberPayload(`${key}#form`, JSON.stringify(Object.fromEntries(Object.entries(d.form).filter(([k]) => !/pass|pwd|secret|token|key|pin/i.test(k)))));
+  }
+  flushPayloads();
+}
+
 /**
  * Everything needed to run one endpoint from the Payload section: parameter inputs, the body editor with its
  * Example / Last run / Empty tools, and the send itself. Being the human is the approval; the agent has its own gated path.
@@ -217,6 +244,7 @@ export function createRunner({ collection, ep }) {
     if (useForm && v?.body && typeof v.body === "object") fillForm(v.body);
     d.text = json(docOf(v)); self.editor?.set(d.text); rememberPayload(draftKey, d.text);
   };
+  self.useForm = useForm;
   const shapeCtx = { hasBody, useForm, method: ep.method, bodyProps: schemaProps(req.body?.schema), formNames: Object.keys(formProps) };
   /** Why Run cannot send the Payload right now ("" when it can). The page greys Run out with this as its tooltip. */
   const setBlocked = (m) => { if (m !== self.blocked) { self.blocked = m; self.onBlocked?.(); } };

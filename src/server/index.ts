@@ -69,7 +69,7 @@ export interface ServerOptions {
 
 /** Read once at start, so it names the code that is running, not what an update has put on disk since. */
 const VERSION: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
-const AGENT_PATHS = new Set(["/api/workspace", "/api/agent/info", "/api/agent/endpoints", "/api/agent/endpoint", "/api/agent/search", "/api/agent/flows", "/api/agent/inbox", "/api/agent/auth-status", "/api/agent/approval", "/api/agent/run", "/api/agent/observed", "/api/agent/inbox/resolve", "/api/agent/variables", "/api/agent/releases", "/api/agent/feedback"]);
+const AGENT_PATHS = new Set(["/api/workspace", "/api/agent/info", "/api/agent/endpoints", "/api/agent/endpoint", "/api/agent/search", "/api/agent/flows", "/api/agent/payloads", "/api/agent/payload", "/api/agent/inbox", "/api/agent/auth-status", "/api/agent/approval", "/api/agent/run", "/api/agent/observed", "/api/agent/inbox/resolve", "/api/agent/variables", "/api/agent/releases", "/api/agent/feedback"]);
 
 class HttpError extends Error { constructor(public code: number, msg: string) { super(msg); } }
 
@@ -187,6 +187,9 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "GET /api/agent/endpoint": { const e = service.getEndpoint(q("collection"), q("id")); return e ? send(200, { card: e.card, endpoint: e.endpoint }) : send(404, { error: "not found" }); }
           case "GET /api/agent/search": return send(200, service.searchEndpoints(q("q")));
           case "GET /api/agent/flows": return send(200, service.listFlows());
+          case "GET /api/agent/payloads": return send(200, service.agentListPayloads(q("collection"), q("endpoint")));
+          case "GET /api/agent/payload": return send(200, service.agentGetPayload(q("collection"), q("endpoint"), q("id")));
+          case "POST /api/agent/payload": { const b = await readJson(req); return send(200, service.agentSavePayload({ ...b, collection: str(b.collection, "collection"), endpoint: str(b.endpoint, "endpoint") })); }
           case "GET /api/agent/inbox": return send(200, service.inboxList(q("all") === "1"));
           case "GET /api/agent/variables": {
             // Read only. A dynamic variable has no stored value: the one shown is a fresh sample, and it changes on every read.
@@ -295,6 +298,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             return send(200, { name: "apistack", version: p.version, description: p.description, author: p.author, license: p.license, source: "https://github.com/klambox/apistack", latest: releases()[0] });
           }
           case "GET /api/ui/collections": return send(200, await service.uiCollections());
+          case "GET /api/ui/payload-names": return send(200, service.humanPayloadNames());
+          case "GET /api/ui/payloads": return send(200, service.humanPayloads(q("collection"), q("endpoint")));
+          case "POST /api/ui/payload/save": { const b = await readJson(req); return send(200, service.humanSavePayload({ ...b, collection: str(b.collection, "collection"), endpoint: str(b.endpoint, "endpoint") })); }
+          case "POST /api/ui/payload/delete": { const b = await readJson(req); return send(200, service.humanDeletePayload(str(b.collection, "collection"), str(b.endpoint, "endpoint"), str(b.id, "id"))); }
           case "GET /api/ui/endpoint": {
             const e = service.getEndpoint(q("collection"), q("id"));
             if (!e) return send(404, { error: "not found" });

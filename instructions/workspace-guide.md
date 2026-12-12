@@ -17,12 +17,13 @@ A workspace is a folder of plain files that documents an API and how to test it.
     collections/<name>/collection.yaml  one API (or one version of it): base path, login profiles
     collections/<name>/endpoints/<id>.yaml   one endpoint per file (may sit in subfolders, see Folders)
     flows/<id>.yaml                     ordered steps that call endpoints (tests, data set-up)
+    payloads/<collection>/<endpoint-id>/<id>.yaml   saved requests, one per file (see Saved payloads)
     inbox/<id>.yaml                     requests between the human and you
     .apistack-version.json              last tool version that opened the workspace; written by the server, leave it
     feedback/<name>.md                  notes about apistack itself, for the human to send to its maintainers
     sources/                            raw material you were given (OpenAPI files, notes)
 
-The files are checked against JSON Schemas. Print one with `apistack schema <workspace|collection|endpoint|flow|auth-profile|inbox-item>` and read it before writing a file of that kind. Never guess a field name.
+The files are checked against JSON Schemas. Print one with `apistack schema <workspace|collection|endpoint|flow|auth-profile|inbox-item|payload>` and read it before writing a file of that kind. Never guess a field name.
 
 ## Feedback about apistack
 
@@ -171,6 +172,14 @@ Items in `inbox/` are requests between the human and you. Read each, do the work
 ## Other tools
 
 `list_endpoints` and `list_flows` list what the workspace holds without searching; `auth_status` says which login profiles are logged in (status only, never a credential).
+
+## Saved payloads
+
+A saved payload is one request for one endpoint, kept so it can be used again. Use `list_payloads`, `get_payload` and `save_payload`, or read and write the files. The request has only `path_params`, `query`, `headers` and `body`.
+
+- What the person saves is kept exactly as written, so a file may hold a password they typed. Never copy such a value into another file, a report or the chat. `get_payload` shows secret fields as `[redacted]`.
+- Never write a credential into a payload. Credential headers are refused: they come from the auth profile.
+- A login endpoint has no payloads.
 
 ## Variables
 

@@ -3,7 +3,8 @@ import { api, store } from "./dom.js";
 export const S = {
   cols: [], envs: [], info: null,
   sel: store.get("sel", null),            // { collection, endpoint }
-  tab: store.get("tab", "docs"),
+  tab: store.get("tab", "docs"),        // Docs or Schema, inside API Docs
+  section: store.get("section", "docs"), // the header tab
   open: store.get("openCols", {}),
   q: "",
   loaded: false,
@@ -62,6 +63,9 @@ export async function select(collection, endpoint) {
   S.open[collection] = true; store.set("openCols", S.open);
   emitTree(); emitView();
 }
+export async function setSection(s) { if (!(await mayLeave())) return false; S.section = s; store.set("section", s); emitTree(); emitView(); return true; }
+/** The same question select() asks, for pages that swap their own content. */
+export const canLeave = mayLeave;
 export async function setTab(t) { if (!(await mayLeave())) return; S.tab = t; store.set("tab", t); emitView(); }
 export const visibleEnvs = () => S.envs.filter((e) => !e.hidden);
 export const envById = (id) => S.envs.find((e) => e.id === id);

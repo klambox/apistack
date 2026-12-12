@@ -105,6 +105,18 @@ mcp.registerTool("get_endpoint", { description: "Compact endpoint card plus the 
 mcp.registerTool("get_learned_schema", { description: "What real runs of an endpoint taught the tool: per request or response status, each field with how often it was seen, types, format and a redacted sample, compared with the declared schema. Read only. Only the human promotes it into the declared schema.", inputSchema: { collection: z.string(), id: z.string() } }, (a) => wrap(() => call("GET", "/api/agent/observed" + qs(a))));
 mcp.registerTool("list_flows", { description: "List flows.", inputSchema: {} }, () => wrap(() => call("GET", "/api/agent/flows")));
 mcp.registerTool("list_variables", { description: "Named values the human keeps for filling payloads (an order id, a customer id, a GUID). Read only. A dynamic one (GUID, random string, random number, timestamp) shows a fresh sample on every read.", inputSchema: { env: z.string().optional() } }, (a) => wrap(() => call("GET", "/api/agent/variables" + qs({ env: a.env }))));
+mcp.registerTool("list_payloads", { description: "Saved payloads of one endpoint: id, name, tags, who saved it and when. Check these before writing a request from scratch.", inputSchema: { collection: z.string(), endpoint: z.string() } }, (a) => wrap(() => call("GET", "/api/agent/payloads" + qs(a))));
+mcp.registerTool("get_payload", { description: "One saved payload with its request. Secret fields are shown as [redacted].", inputSchema: { collection: z.string(), endpoint: z.string(), id: z.string() } }, (a) => wrap(() => call("GET", "/api/agent/payload" + qs(a))));
+mcp.registerTool(
+  "save_payload",
+  {
+    description:
+      "Save a request as a payload of an endpoint so it can be reused. request has only path_params, query, headers and body. To change one, pass its id and the hash get_payload returned. " +
+      "No credentials: a person adds those in the tool. A login endpoint has no payloads.",
+    inputSchema: { collection: z.string(), endpoint: z.string(), name: z.string().min(1).max(120), request: z.object({ path_params: z.record(z.string(), z.unknown()).optional(), query: z.record(z.string(), z.unknown()).optional(), headers: z.record(z.string(), z.string()).optional(), body: z.unknown().optional() }).strict(), note: z.string().max(2000).optional(), tags: z.array(z.string().min(1).max(40)).max(20).optional(), id: z.string().optional(), base_hash: z.string().optional() },
+  },
+  (a) => wrap(() => call("POST", "/api/agent/payload", a)),
+);
 mcp.registerTool("auth_status", { description: "Which auth profiles are logged in. Shows status only, never a credential.", inputSchema: {} }, () => wrap(() => call("GET", "/api/agent/auth-status")));
 mcp.registerTool("inbox_list", { description: "Items the human left for you (notices and requests). Call at the start and end of every session.", inputSchema: { include_closed: z.boolean().optional() } }, (a) => wrap(() => call("GET", "/api/agent/inbox" + qs({ all: a.include_closed ? "1" : undefined }))).then(reminded));
 mcp.registerTool(

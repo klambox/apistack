@@ -728,3 +728,50 @@ button.icon.act { width:24px; min-width:24px; height:24px; min-height:24px; opac
 .drop-into { background:color-mix(in srgb, var(--accent) 16%, transparent) !important; outline:1px dashed var(--accent); outline-offset:-1px }
 .ep-wrap.dragging { opacity:.5 }
 .col-head .dot { flex:none }
+
+/* ---- the Payloads tab (payloads.js). In its mode the left panel is split: the endpoints above, the payloads of the chosen one below. ---- */
+aside.side:not(.payload-mode) .pl-only { display:none }
+/* Adding, pinning, menus and drag belong to the docs; here the panel only chooses. */
+.payload-mode :is(.ws-row button, .ovl, .act, .grip) { display:none }
+.pl-row { display:flex; align-items:center; flex:none; border-bottom:1px solid var(--border); padding-right:6px }
+.pl-h { flex:1; min-width:0; justify-content:flex-start; gap:6px; border:0; background:transparent; border-radius:0; padding:5px 8px; min-height:34px; text-transform:uppercase; letter-spacing:.03em; font-size:calc(11px * var(--fs)); color:var(--muted); transform:none !important; filter:none !important }
+.pl-caret { display:inline-flex } .pl-caret .ic { width:12px; height:12px }
+.pl-h[aria-expanded="true"] .pl-caret { transform:rotate(90deg) }
+.pl-cur { display:none; align-items:center; gap:6px; min-width:0; text-transform:none; letter-spacing:0; color:var(--text) }
+.side[data-ep="closed"] .pl-cur { display:inline-flex }
+.payload-mode .side-list { flex:var(--split) 1 0; min-height:0 }
+.payload-mode .pl-sec { flex:calc(1 - var(--split)) 1 0 }
+.payload-mode[data-ep="closed"] .side-list, .payload-mode[data-ep="closed"] .pl-split { display:none }
+.payload-mode[data-ep="closed"] .pl-sec, .payload-mode[data-pl="closed"] .side-list { flex:1 1 0 }
+.payload-mode[data-pl="closed"] .pl-sec { flex:0 0 auto }
+.payload-mode[data-pl="closed"] :is(.pl-flow, .pl-split) { display:none }
+.pl-sec { display:flex; flex-direction:column; min-height:0 }
+.pl-sec .pl-h { flex:none }
+.pl-split { flex:none; height:5px; cursor:row-resize; touch-action:none; border-bottom:1px solid var(--border); outline:none }
+.pl-split:focus-visible, .pl-split.drag { background:var(--accent) }
+@media (hover:hover) { .pl-split:hover { background:var(--accent) } }
+@media (pointer:coarse) { .pl-split { height:14px } }
+.pl-flow { flex:1; min-height:0; display:flex; flex-wrap:wrap; gap:4px; align-content:flex-start; padding:8px; touch-action:pan-y }
+/* Chips carry no border: resting ones are a soft wash, the chosen one is the accent. */
+.pl-chip { max-width:100%; gap:4px; border:0; border-radius:11px; padding:3px 9px; font-size:calc(11px * var(--fs)); line-height:16px; min-height:22px; background:color-mix(in srgb, var(--muted) 20%, transparent); color:var(--text) }
+.pl-chip .ic { width:12px; height:12px; flex:none }
+.pl-chip.example { background:color-mix(in srgb, var(--accent) 14%, transparent) }
+.pl-chip[aria-pressed="true"] { background:color-mix(in srgb, var(--accent) 60%, transparent) }
+.pl-chip.add { color:var(--accent); background:color-mix(in srgb, var(--accent) 20%, transparent) }
+@media (pointer:coarse) { .pl-chip { min-height:34px; border-radius:17px; padding-inline:12px } }
+.pl-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; gap:8px; padding:12px 14px }
+.pl-line { gap:8px; min-width:0 }
+.pl-line .hint { min-width:0 }
+.pl-name { width:min(360px, 100%) }
+.pl-editor { flex:1; min-height:220px; display:flex; flex-direction:column }
+.pl-editor > * { flex:1; min-height:0; display:flex; flex-direction:column }
+.pl-editor .cm-editor { flex:1; min-height:0 }
+.pl-status.bad { color:var(--fail) }
+.pl-save { display:inline-flex }
+.pl-save .pl-commit:not(:only-child) { border-radius:5px 0 0 5px }
+.pl-save .pl-more { border-radius:0 5px 5px 0; padding:0 6px; border-left-color:var(--on-accent) }
+.pl-more .ic { width:12px; height:12px; transform:rotate(90deg) }
+.pl-peek { position:fixed; z-index:40; box-sizing:border-box; display:flex; flex-direction:column; gap:6px; padding:10px 12px; background:var(--panel); border:1px solid var(--border); border-radius:8px; box-shadow:0 10px 40px rgba(0,0,0,.4); pointer-events:none }
+.pl-peek-head { display:flex; align-items:baseline; gap:8px; min-width:0 }
+.pl-peek pre { margin:0; min-height:0; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; font-size:calc(12px * var(--fs)); background:var(--code-bg); border-radius:5px; padding:8px 10px }
+.pl-arrow { position:absolute; left:-7px; width:0; height:0; border-top:6px solid transparent; border-bottom:6px solid transparent; border-right:6px solid var(--accent) }
