@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parse } from "yaml";
 import { validate } from "./schemas.js";
+import { ensureGitignore, historyDir, normalizeRequest, prune, pruneAllHistory, requestId, runCounts } from "./history.js";
 import { COLLECTION_NAME, ENDPOINT_ID, hashOf } from "./service/shared.js";
 
 /**
@@ -67,6 +68,70 @@ export function payloadCounts(root: string): Record<string, number> {
   return out;
 }
 
+/**
+ * How many chips the Payloads tab draws for an endpoint: saved payloads, history entries and the file's examples. A history entry a
+ * saved payload matches stands for the run before the latest, so it needs two runs to have a chip of its own.
+ * The page asks every few seconds, so the answer is kept until a file behind it changes (or the day does, as entries age out).
+ */
+export function chipCount(root: string, collection: string, endpoint: string, o: { examples: number; form: boolean; keepDays: number }): number {
+  const dir = payloadDir(root, collection, endpoint);
+  const stamp = (f: string) => { try { const s = statSync(f); return `${s.mtimeMs}:${s.size}`; } catch { return ""; } };
+  const names = yamlNames(dir);
+  const log = stamp(join(historyDir(root, collection, endpoint), "runs.jsonl"));
+  if (!names.length && !log) return o.examples;
+  const key = [o.examples, o.form, o.keepDays, new Date().toISOString().slice(0, 10), log, ...names.map((n) => n + stamp(join(dir, n)))].join("|");
+  const hit = counted.get(dir);
+  if (hit?.key === key) return hit.n;
+  const saved = names.length ? readPayloads(root, collection, endpoint).payloads : [];
+  const taken = new Set(saved.map((p) => requestId(normalizeRequest(p.request, o.form))));
+  const history = [...runCounts(root, collection, endpoint, o.keepDays)].filter(([id, runs]) => runs > (taken.has(id) ? 1 : 0)).length;
+  const n = saved.length + history + o.examples;
+  counted.set(dir, { key, n });
+  return n;
+}
+const counted = new Map<string, { key: string; n: number }>();
+
+/** Deleted payloads and history stay in .trash this long, at most. */
+export const TRASH_DAYS = 30;
+const STAMPED = /\.(\d{4}-\d\d-\d\dT)(\d\d)-(\d\d)-(\d\d)-(\d{3}Z)(\.yaml)?$/;
+function trashedAt(name: string): number | undefined {
+  const m = STAMPED.exec(name);
+  return m ? Date.parse(`${m[1]}${m[2]}:${m[3]}:${m[4]}.${m[5]}`) : undefined;
+}
+
+/**
+ * Deletes what has been in .trash for TRASH_DAYS, and inside trashed history whatever the keeping time or the caps drop sooner.
+ * Only the payload and history trash, and only names this tool stamped: trashed endpoint files are never touched.
+ */
+function cleanTrash(root: string, keepDays: number, now = Date.now()): void {
+  const top = join(root, ".trash");
+  if (!existsSync(top)) return;
+  const dirs = (d: string) => (existsSync(d) ? readdirSync(d, { withFileTypes: true }) : []);
+  const old = (name: string) => { const at = trashedAt(name); return at !== undefined && now - at >= TRASH_DAYS * 86_400_000; };
+  for (const c of dirs(top)) {
+    if (!c.isDirectory()) continue;
+    for (const e of dirs(join(top, c.name, "history"))) {
+      if (!e.isDirectory() || trashedAt(e.name) === undefined) continue;
+      const dir = join(top, c.name, "history", e.name);
+      if (old(e.name)) { rmSync(dir, { recursive: true, force: true }); continue; }
+      prune(dir, keepDays);
+      if (!readdirSync(dir).some((n) => n.endsWith(".json"))) rmSync(dir, { recursive: true, force: true });
+    }
+    const payloads = join(top, c.name, "payloads");
+    for (const e of dirs(payloads)) {
+      if (!e.isDirectory()) continue;
+      if (trashedAt(e.name) !== undefined) { if (old(e.name)) rmSync(join(payloads, e.name), { recursive: true, force: true }); continue; }
+      for (const f of dirs(join(payloads, e.name))) if (f.isFile() && old(f.name)) rmSync(join(payloads, e.name, f.name), { force: true });
+    }
+  }
+}
+
+/** Everything that expires. */
+export function cleanUp(root: string, keepDays: number): void {
+  pruneAllHistory(root, keepDays);
+  cleanTrash(root, keepDays);
+}
+
 /** Payload names by "collection/endpoint", for the search box. */
 export function payloadNameIndex(root: string): Record<string, string[]> {
   return Object.fromEntries(Object.keys(payloadCounts(root)).map((k) => { const [c, e] = k.split("/"); return [k, readPayloads(root, c, e).payloads.map((p) => p.name)]; }));
@@ -82,6 +147,14 @@ export const trashStamp = () => new Date().toISOString().replace(/[:.]/g, "-");
 /** Moves the payloads of a deleted endpoint to .trash, so they can be put back by hand like the endpoint itself. */
 export function trashPayloads(root: string, collection: string, endpoint: string): number {
   const dir = payloadDir(root, collection, endpoint);
+  const history = historyDir(root, collection, endpoint);
+  if (existsSync(history)) {
+    const to = join(root, ".trash", collection, "history");
+    ensureGitignore(root);
+    mkdirSync(to, { recursive: true });
+    renameSync(history, join(to, `${basename(history)}.${trashStamp()}`));
+    try { rmdirSync(join(root, "history", collection)); } catch { /* other endpoints still have theirs */ }
+  }
   if (!existsSync(dir)) return 0;
   const n = yamlNames(dir).length;
   const trash = join(root, ".trash", collection, "payloads");
@@ -94,6 +167,8 @@ export function trashPayloads(root: string, collection: string, endpoint: string
 /** Keeps the payloads with a collection that is renamed. Returns how many files moved. */
 export function renameCollectionPayloads(root: string, from: string, to: string): number {
   if (!COLLECTION_NAME.test(from) || !COLLECTION_NAME.test(to)) throw new Error("Invalid collection name");
+  const history = join(root, "history", from);
+  if (existsSync(history)) renameSync(history, join(root, "history", to));
   const dir = join(root, "payloads", from);
   if (!existsSync(dir)) return 0;
   const n = Object.entries(payloadCounts(root)).filter(([k]) => k.startsWith(from + "/")).reduce((s, [, v]) => s + v, 0);

@@ -753,10 +753,12 @@ aside.side:not(.payload-mode) .pl-only { display:none }
 @media (pointer:coarse) { .pl-split { height:14px } }
 .pl-flow { flex:1; min-height:0; display:flex; flex-wrap:wrap; gap:4px; align-content:flex-start; padding:8px; touch-action:pan-y }
 /* Chips carry no border: resting ones are a soft wash, the chosen one is the accent. */
-.pl-chip { max-width:100%; gap:4px; border:0; border-radius:11px; padding:3px 9px; font-size:calc(11px * var(--fs)); line-height:16px; min-height:22px; background:color-mix(in srgb, var(--muted) 20%, transparent); color:var(--text) }
+/* The tint of a chip says how its last run went (grey: never run), the same hues a status has everywhere else. */
+.pl-chip { --tone:var(--muted); max-width:100%; gap:4px; border:0; border-radius:11px; padding:3px 9px; font-size:calc(11px * var(--fs)); line-height:16px; min-height:22px; background:color-mix(in srgb, var(--tone) 22%, transparent); color:var(--text) }
+.pl-chip.good { --tone:var(--ok) } .pl-chip.warn { --tone:var(--warning) } .pl-chip.bad { --tone:var(--fail) }
 .pl-chip .ic { width:12px; height:12px; flex:none }
 .pl-chip.example { background:color-mix(in srgb, var(--accent) 14%, transparent) }
-.pl-chip[aria-pressed="true"] { background:color-mix(in srgb, var(--accent) 60%, transparent) }
+.pl-chip[aria-pressed="true"] { background:color-mix(in srgb, var(--tone) 55%, transparent); box-shadow:inset 0 0 0 1px var(--accent) }
 .pl-chip.add { color:var(--accent); background:color-mix(in srgb, var(--accent) 20%, transparent) }
 @media (pointer:coarse) { .pl-chip { min-height:34px; border-radius:17px; padding-inline:12px } }
 .pl-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; gap:8px; padding:12px 14px }

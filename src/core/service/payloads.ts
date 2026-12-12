@@ -8,8 +8,9 @@ import { containsCredential } from "../redact.js";
 import { CREDENTIAL_HEADERS } from "../runner.js";
 import { validate } from "../schemas.js";
 import type { Endpoint } from "../types.js";
+import { DEFAULT_KEEP_DAYS, deleteHistory, normalizeRequest, readHistory, requestId } from "../history.js";
 import { slugify } from "../workspace.js";
-import { hashOf } from "./shared.js";
+import { hashOf, isFormEndpoint } from "./shared.js";
 import type { Core } from "./core.js";
 
 export interface PayloadInput {
@@ -64,7 +65,38 @@ export class Payloads {
     const ep = this.endpointOf(collection, endpoint);
     const login = ep.role === "login";
     const { payloads, problems } = login ? { payloads: [], problems: [] } : readPayloads(this.core.o.workspaceRoot, collection, endpoint);
-    return { payloads, problems, login, examples: login ? [] : ep.examples ?? [] };
+    const examples = login ? [] : ep.examples ?? [];
+    if (login) return { payloads: [], history: [], problems, login, examples };
+    return { ...this.withHistory(ep, collection, endpoint, payloads), problems, login, examples };
+  }
+
+  /**
+   * Puts each run where the person looks for it. A saved payload with the same content as an entry carries that entry's latest run;
+   * the history chip then stands for the run before it, so it exists only from the second run on. Entries no saved payload matches
+   * show their latest run.
+   */
+  private withHistory(ep: Endpoint, collection: string, endpoint: string, payloads: StoredPayload[]) {
+    const form = isFormEndpoint(ep);
+    const entries = readHistory(this.core.o.workspaceRoot, collection, endpoint, this.keepDays());
+    const byId = new Map(entries.map((e) => [e.id, e]));
+    const saved = payloads.map((p) => ({ ...p, entry: requestId(normalizeRequest(p.request, form)) }));
+    const taken = new Set(saved.map((p) => p.entry));
+    return {
+      payloads: saved.map(({ entry, ...p }) => ({ ...p, last_run: byId.get(entry)?.runs[0] })),
+      history: entries.flatMap((e) => {
+        const shown = taken.has(e.id) ? e.runs[1] : e.runs[0];
+        return shown ? [{ id: e.id, request: e.request, last_run: shown, runs: e.runs.length }] : [];
+      }).sort((a, b) => b.last_run.at.localeCompare(a.last_run.at)),
+    };
+  }
+
+  private keepDays() { return this.core.ws().meta.history?.keep_days ?? DEFAULT_KEEP_DAYS; }
+
+  humanDeleteHistory(collection: string, endpoint: string, id: string): { removed_runs: number } {
+    this.endpointOf(collection, endpoint);
+    const removed_runs = deleteHistory(this.core.o.workspaceRoot, collection, endpoint, id);
+    this.core.audit.write({ type: "history_deleted", actor: "human", collection, endpoint, runs: removed_runs });
+    return { removed_runs };
   }
 
   humanPayloadNames() { return payloadNameIndex(this.core.o.workspaceRoot); }

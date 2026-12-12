@@ -5,6 +5,7 @@
 - Payloads: a new tab to keep requests per endpoint. Save, edit, copy and delete them; files live under `payloads/` in your workspace. Deleting an endpoint or folder moves its payloads to `.trash`; renaming a collection keeps them. Login endpoints have none.
 - AI clients can list, read and save payloads (`list_payloads`, `get_payload`, `save_payload`). They cannot save credentials and see secret fields blanked.
 - A payload you save is stored exactly as written, secrets included, and your agent can read the file.
+- Run history: every run keeps what it sent under `history/`, **as sent**, passwords typed into the request included (a login and its token are never in it). The folder is added to `.gitignore`; entries unused for 90 days are deleted (Settings, Workspace), and each can be deleted by hand. Deleted payloads and history are removed from `.trash` after 30 days. Payloads shows them as clock chips, and **Last run** now loads exactly what was sent, unmasked. AI clients get no history through MCP, but can read the files.
 - One button style across the tool: actions are quiet (no fill, no border) and each view has at most one filled button. Edit, Cancel and the feedback actions are icons. Removing turns red when you point at it or focus it, and is filled red only in the dialog that asks; the safe answer there is still the focused one.
 
 ## 0.15.0

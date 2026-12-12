@@ -1,5 +1,6 @@
 import { el, api, toast, envDot, icon, store, dot } from "./dom.js";
 import { openModal, enterTakes } from "./modal.js";
+import { selectField } from "./dropdown.js";
 import { environmentsPanel } from "./env.js";
 import { openLogin, statusKind, logout } from "./auth.js";
 import { S, reload, refreshAll, counterMode, setCounterMode, colLabel } from "./state.js";
@@ -134,12 +135,20 @@ async function workspacePanel() {
     actions: ({ close }) => [el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "button", class: "primary", onclick: () => { close(); open(path, true); } }, "Create and open")],
   });
 
+  const KEEP = [[30, "30 days"], [90, "90 days"], [180, "6 months"], [365, "1 year"], [0, "Never delete"]];
+  const known = KEEP.some(([d]) => d === s.history_keep_days) ? KEEP : [...KEEP, [s.history_keep_days, `${s.history_keep_days} days`]];
+  const keep = selectField(known.map(([d, label]) => ({ value: String(d), label })), String(s.history_keep_days), async (value) => {
+    try { await api("/api/ui/history-keep", { days: Number(value) }); await reload({ force: true }); toast("Saved", "ok"); }
+    catch (e) { toast(e.message, "fail"); }
+  });
+
   return el("div", { class: "set-body" },
     row("Current workspace", pathText(s.workspace), "Collections, endpoints, the inbox and the audit log live in this folder. It is plain files you can keep in git. Logins are never stored in it."),
     s.recent.length ? row("Recent", el("div", { class: "set-list" }, ...s.recent.map((p) => el("button", { type: "button", class: "ghost path-btn", title: `Open ${p}`, onclick: () => open(p) }, pathText(p)))), null) : null,
     row("Open another workspace", el("div", { class: "row nowrap" }, input, el("button", { type: "button", class: "primary", onclick: openTyped }, "Open")),
       "Type or paste a folder. An empty folder can be turned into a new workspace. Opening another one restarts the tool's server and reloads this page there; the old address stops working."),
     err,
+    row("Keep history", keep.node, "What each run sent, kept under history/ in this workspace exactly as sent. It can hold passwords, so it is left out of git. Entries not used for this long are deleted. Deleted payloads and history stay in .trash for 30 days at most."),
     row("Problems in the files", s.problems.length ? el("div", { class: "set-list" }, ...s.problems.map((p) => el("div", { class: "chip fail", style: "height:auto;white-space:normal;border-radius:6px" }, p))) : el("div", { class: "chip ok" }, "None"), null),
     // Not errors: the files load fine, they are just big enough to slow every request. Orange, the "differs from default" hue.
     s.warnings?.length ? row("Warnings", el("div", { class: "set-list" }, ...s.warnings.map((p) => el("div", { class: "chip warn", style: "height:auto;white-space:normal;border-radius:6px" }, p))), "These do not stop anything. Limits come from limits: in apistack.yaml.") : null);

@@ -47,9 +47,10 @@ beforeAll(async () => {
 afterAll(async () => { await f.close(); await new Promise((r) => { srv.close(() => r(null)); srv.closeAllConnections(); }); });
 
 const ui = (endpoint: string, body: unknown) => f.ui("/api/ui/run", { collection: "petstore", endpoint, env: "dev", input: { body } });
-const everythingOnDisk = () => {
+// history/ is left out on purpose: it keeps requests exactly as sent (and is kept out of git, and from AI clients).
+const everythingOnDisk = (skip = "history") => {
   const out: string[] = [];
-  const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p); else out.push(readFileSync(p, "utf8")); } };
+  const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) { if (p !== join(f.ws, skip)) walk(p); } else out.push(readFileSync(p, "utf8")); } };
   walk(f.ws);
   return out.join("\n");
 };
@@ -93,17 +94,17 @@ describe("form bodies", () => {
     expect(r.status).toBeGreaterThanOrEqual(400);
   });
 
-  it("keeps passwords out of run history, observed data and the audit log", async () => {
+  it("keeps passwords out of run records, observed data and the audit log, and only history has what was sent", async () => {
     const secret = "S3cretFormValue-42", pin = "PIN-778899";
     seen = [];
     await ui("forms.multipart", { Username: "alice", Password: secret, pin });
     const last = await f.ui("/api/ui/last-run?collection=petstore&id=forms.multipart&env=dev");
-    expect(JSON.stringify(last.json)).not.toContain(secret);
-    expect(JSON.stringify(last.json)).not.toContain(pin);
+    expect(last.json.input.body).toMatchObject({ Password: secret, pin });   // the person's own "Last run" is what they sent
     const disk = everythingOnDisk();
     expect(disk).not.toContain(secret);
     expect(disk).not.toContain(pin);
     expect(disk).not.toContain(PASSWORD);
+    expect(everythingOnDisk("runs")).toContain(secret);
     expect(seen[0].body).toContain(secret); // it was really sent
   });
 

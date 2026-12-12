@@ -1,0 +1,3 @@
+# apistack: requests exactly as sent, which may hold passwords
+history/
+.trash/*/history/

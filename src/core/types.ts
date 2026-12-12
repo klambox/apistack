@@ -42,6 +42,8 @@ export interface WorkspaceMeta {
   /** Size thresholds for warnings (never errors). */
   /** `chat: false` turns off approving from an MCP client's own dialog; approvals then wait for the web UI. On by default. */
   approvals?: { chat?: boolean };
+  /** How long what each run sent is kept, in days; 0 keeps it. 90 when not set. */
+  history?: { keep_days?: number };
   limits?: { endpoint_file_kb?: number; workspace_kb?: number; response_chars?: number };
 }
 

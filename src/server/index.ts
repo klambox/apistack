@@ -6,6 +6,8 @@ import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, extname, join, normalize, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertWorkspaceOutsideRepo } from "../core/guard.js";
+import { DEFAULT_KEEP_DAYS } from "../core/history.js";
+import { cleanUp } from "../core/payloads.js";
 import { Service } from "../core/service.js";
 import { KeyringSecretStore, MemorySecretStore, SwitchableSecretStore, type SecretStore } from "../core/secrets.js";
 import { VaultSecretStore } from "../core/vault.js";
@@ -108,12 +110,17 @@ export function startServer(opts: ServerOptions): Promise<Running> {
   const store: SecretStore = opts.secrets ?? managedStore();
   const canSwitchStore = !opts.secrets;   // tests and the demo bring their own store
   const service = new Service({ workspaceRoot: opts.workspace, secrets: store, fetchImpl: opts.fetchImpl });
+  // Expired history and trash go when the server starts, and once a day while it stays up.
+  const expire = () => { try { cleanUp(opts.workspace, service.ws().meta.history?.keep_days ?? DEFAULT_KEEP_DAYS); } catch (e) { console.error(`History was not cleaned up: ${(e as Error).message}`); } };
+  expire();
+  const daily = setInterval(expire, 86_400_000);
+  daily.unref();
   const uiToken = randomBytes(24).toString("hex");
   let origin = "";
   let hostPort = 0;
   const discovery = join(opts.workspace, ".apistack-server.json");
   let mcpKey = "";   // set once the server is listening
-  const close = () => new Promise<void>((r) => { try { rmSync(discovery, { force: true }); } catch { /* ignore */ } removeMcpKey(opts.workspace); server.closeAllConnections(); server.close(() => r()); });
+  const close = () => new Promise<void>((r) => { clearInterval(daily); try { rmSync(discovery, { force: true }); } catch { /* ignore */ } removeMcpKey(opts.workspace); server.closeAllConnections(); server.close(() => r()); });
 
   const tokenOk = (req: IncomingMessage) => {
     const got = Buffer.from(String(req.headers["x-apistack-token"] ?? ""));
@@ -247,7 +254,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             return send(200, await service.humanLogin(str(b.collection, "collection"), str(b.profile, "profile"), str(b.env, "env"), fields));
           }
           case "POST /api/ui/secret": { const b = await readJson(req); const r = await service.humanSetStaticSecret(str(b.collection, "collection"), str(b.profile, "profile"), str(b.env, "env"), str(b.value, "value"), { expires_in_minutes: typeof b.expires_in_minutes === "number" ? b.expires_in_minutes : undefined }); return send(200, { ok: true, ...r }); }
-          case "GET /api/ui/settings": return send(200, { workspace: opts.workspace, recent: loadSettings().recent_workspaces.filter((p) => canonicalWorkspace(p) !== canonicalWorkspace(opts.workspace)), storage: { kind: store.kind ?? "keychain", locked: store.isLocked?.() ?? false, can_reveal: service.canRevealToken(), vault_exists: canSwitchStore ? vault!.exists() : false, can_switch: canSwitchStore }, problems: service.ws().problems, warnings: service.ws().warnings });
+          case "GET /api/ui/settings": return send(200, { workspace: opts.workspace, recent: loadSettings().recent_workspaces.filter((p) => canonicalWorkspace(p) !== canonicalWorkspace(opts.workspace)), storage: { kind: store.kind ?? "keychain", locked: store.isLocked?.() ?? false, can_reveal: service.canRevealToken(), vault_exists: canSwitchStore ? vault!.exists() : false, can_switch: canSwitchStore }, problems: service.ws().problems, warnings: service.ws().warnings, history_keep_days: service.ws().meta.history?.keep_days ?? 90 });
           case "POST /api/ui/token-store/set": {
             if (!canSwitchStore) throw new HttpError(400, "This session uses a fixed token store.");
             const kind = str((await readJson(req)).kind, "kind");
@@ -300,6 +307,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "GET /api/ui/collections": return send(200, await service.uiCollections());
           case "GET /api/ui/payload-names": return send(200, service.humanPayloadNames());
           case "GET /api/ui/payloads": return send(200, service.humanPayloads(q("collection"), q("endpoint")));
+          case "POST /api/ui/history/delete": { const b = await readJson(req); return send(200, service.humanDeleteHistory(str(b.collection, "collection"), str(b.endpoint, "endpoint"), str(b.id, "id"))); }
+          case "POST /api/ui/history-keep": { const b = await readJson(req); return send(200, service.humanSaveHistoryKeep(Number(b.days))); }
           case "POST /api/ui/payload/save": { const b = await readJson(req); return send(200, service.humanSavePayload({ ...b, collection: str(b.collection, "collection"), endpoint: str(b.endpoint, "endpoint") })); }
           case "POST /api/ui/payload/delete": { const b = await readJson(req); return send(200, service.humanDeletePayload(str(b.collection, "collection"), str(b.endpoint, "endpoint"), str(b.id, "id"))); }
           case "GET /api/ui/endpoint": {

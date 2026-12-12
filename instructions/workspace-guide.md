@@ -18,6 +18,7 @@ A workspace is a folder of plain files that documents an API and how to test it.
     collections/<name>/endpoints/<id>.yaml   one endpoint per file (may sit in subfolders, see Folders)
     flows/<id>.yaml                     ordered steps that call endpoints (tests, data set-up)
     payloads/<collection>/<endpoint-id>/<id>.yaml   saved requests, one per file (see Saved payloads)
+    history/                            what runs sent, as sent; kept out of git, leave it alone
     inbox/<id>.yaml                     requests between the human and you
     .apistack-version.json              last tool version that opened the workspace; written by the server, leave it
     feedback/<name>.md                  notes about apistack itself, for the human to send to its maintainers
@@ -78,7 +79,7 @@ A collection's `base_path` (for example `/v3`) is put between the environment UR
 
 ### Form bodies (multipart or urlencoded)
 
-When an API takes a form instead of JSON, set `content_type` to `multipart/form-data` or `application/x-www-form-urlencoded` and describe the fields as a flat object schema. Each field is a string, number or boolean; the tool encodes the body itself (do not write a boundary). Mark secret fields `format: password` so their values are hidden in the UI and never stored in run history or approvals; an agent may not send a value for them.
+When an API takes a form instead of JSON, set `content_type` to `multipart/form-data` or `application/x-www-form-urlencoded` and describe the fields as a flat object schema. Each field is a string, number or boolean; the tool encodes the body itself (do not write a boundary). Mark secret fields `format: password` so their values are hidden in the UI and masked in run records and approvals; an agent may not send a value for them. The history of what was sent keeps them as typed (see Saved payloads).
 
     request:
       body:
@@ -180,6 +181,7 @@ A saved payload is one request for one endpoint, kept so it can be used again. U
 - What the person saves is kept exactly as written, so a file may hold a password they typed. Never copy such a value into another file, a report or the chat. `get_payload` shows secret fields as `[redacted]`.
 - Never write a credential into a payload. Credential headers are refused: they come from the auth profile.
 - A login endpoint has no payloads.
+- `history/` holds what each run sent, before anything is masked, so it can hold passwords the person typed. Do not read it, copy from it or quote it: use `get_run_result` (masked) for what a run did. No MCP tool returns it. How long it is kept is `history.keep_days` in `apistack.yaml` (default 90, 0 keeps it). Deleted payloads and history leave `.trash` after 30 days.
 
 ## Variables
 

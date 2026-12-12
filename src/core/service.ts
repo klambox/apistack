@@ -79,6 +79,7 @@ export class Service {
   humanDeleteEndpoint(...a: Parameters<DocsEditing["humanDeleteEndpoint"]>): ReturnType<DocsEditing["humanDeleteEndpoint"]> { return this.parts.docs.humanDeleteEndpoint(...a); }
   humanCreateCollection(...a: Parameters<Collections["humanCreateCollection"]>): ReturnType<Collections["humanCreateCollection"]> { return this.parts.collections.humanCreateCollection(...a); }
   humanUpdateCollection(...a: Parameters<Collections["humanUpdateCollection"]>): ReturnType<Collections["humanUpdateCollection"]> { return this.parts.collections.humanUpdateCollection(...a); }
+  humanSaveHistoryKeep(...a: Parameters<Collections["humanSaveHistoryKeep"]>): ReturnType<Collections["humanSaveHistoryKeep"]> { return this.parts.collections.humanSaveHistoryKeep(...a); }
   humanSaveEnvironments(...a: Parameters<Collections["humanSaveEnvironments"]>): ReturnType<Collections["humanSaveEnvironments"]> { return this.parts.collections.humanSaveEnvironments(...a); }
   humanReorderCollections(...a: Parameters<Collections["humanReorderCollections"]>): ReturnType<Collections["humanReorderCollections"]> { return this.parts.collections.humanReorderCollections(...a); }
   uiCollections(...a: Parameters<Collections["uiCollections"]>): ReturnType<Collections["uiCollections"]> { return this.parts.collections.uiCollections(...a); }
@@ -90,6 +91,7 @@ export class Service {
   humanSaveFeedback(...a: Parameters<Feedback["humanSaveFeedback"]>): ReturnType<Feedback["humanSaveFeedback"]> { return this.parts.feedback.humanSaveFeedback(...a); }
   humanDeleteFeedback(...a: Parameters<Feedback["humanDeleteFeedback"]>): ReturnType<Feedback["humanDeleteFeedback"]> { return this.parts.feedback.humanDeleteFeedback(...a); }
   humanPayloads(...a: Parameters<Payloads["humanPayloads"]>): ReturnType<Payloads["humanPayloads"]> { return this.parts.payloads.humanPayloads(...a); }
+  humanDeleteHistory(...a: Parameters<Payloads["humanDeleteHistory"]>): ReturnType<Payloads["humanDeleteHistory"]> { return this.parts.payloads.humanDeleteHistory(...a); }
   humanPayloadNames(...a: Parameters<Payloads["humanPayloadNames"]>): ReturnType<Payloads["humanPayloadNames"]> { return this.parts.payloads.humanPayloadNames(...a); }
   agentListPayloads(...a: Parameters<Payloads["agentListPayloads"]>): ReturnType<Payloads["agentListPayloads"]> { return this.parts.payloads.agentListPayloads(...a); }
   agentGetPayload(...a: Parameters<Payloads["agentGetPayload"]>): ReturnType<Payloads["agentGetPayload"]> { return this.parts.payloads.agentGetPayload(...a); }

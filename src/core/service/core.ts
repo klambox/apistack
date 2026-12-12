@@ -198,10 +198,10 @@ export class Core {
   }
 
 
-  notice(type: string, target: { collection?: string; endpoint?: string }, message: string, payload?: object) {
+  notice(type: string, target: { collection?: string; endpoint?: string }, message: string, payload?: object, actor: "human" | "system" = "human") {
     const now = new Date();
     const id = `${now.toISOString().slice(0, 10).replaceAll("-", "")}-${now.toISOString().slice(11, 19).replaceAll(":", "")}-${randomUUID().slice(0, 4)}`;
-    const item = { schema_version: 1, id, created_at: now.toISOString(), actor: "human", kind: "notice", type, target, message, ...(payload ? { payload } : {}), status: "new" };
+    const item = { schema_version: 1, id, created_at: now.toISOString(), actor, kind: "notice", type, target, message, ...(payload ? { payload } : {}), status: "new" };
     writeAtomic(join(this.dir("inbox"), `${id}.yaml`), stringify(item), "utf8");
   }
 }

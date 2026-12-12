@@ -64,6 +64,7 @@ async function init(args) {
     "",
   ].join("\n"), "utf8");
   await writeAgents(dir);
+  (await import(src("core/history.ts"))).ensureGitignore(dir);
   (await import(src("core/update-notice.ts"))).writeMarker(dir);
   console.log(`Workspace created in ${dir} (with AGENTS.md for AI tools)\nNext: apistack serve "${dir}"  (set the real base URLs in Settings, then create a collection)`);
   return 0;

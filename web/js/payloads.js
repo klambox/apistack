@@ -1,6 +1,7 @@
 /**
  * The Payloads tab: the requests kept for one endpoint. The list sits under the endpoint tree in the left panel, the chosen one is shown
- * (and edited) in the middle. Examples written in the endpoint file are listed too, read only, until they are moved here.
+ * (and edited) in the middle. Besides the saved ones it lists what runs actually sent (history) and the examples written in the endpoint
+ * file, both read only.
  */
 import { el, api, toast, icon, iconButton, store, accentFold } from "./dom.js";
 import { openModal, confirmRemove } from "./modal.js";
@@ -43,12 +44,32 @@ async function load() {
 }
 const loadSoon = () => load().catch((e) => { P = null; host?.replaceChildren(el("div", { class: "empty" }, e.message)); });
 
-/** Saved payloads first, newest change on top, then the file's examples. */
+const MANY = 60;                        // chips drawn before "show all"
+let showAll = "";                       // the endpoint whose list was opened in full
+function when(at) {
+  const d = new Date(at), time = d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${time.slice(0, 5)}`;
+}
+const tone = (run) => (!run ? "" : run.status === 0 || run.status >= 500 ? "bad" : run.status >= 400 ? "warn" : "good");
+const answer = (run) => (run.status ? `answered ${run.status}` : "got no answer");
+const by = (run) => (run.actor === "agent" ? "your AI" : "you");
+const lastUse = (it) => [it.last_run?.at, it.updated_at].filter(Boolean).sort().pop() ?? "";
+const about = (it) => {
+  if (it.kind === "example") return "Example written in the endpoint file (change it in API Docs, or clone it here)";
+  const ran = it.last_run ? `${when(it.last_run.at)} · ${it.last_run.env} · ${answer(it.last_run)} · sent by ${by(it.last_run)}` : "";
+  if (it.kind === "history") return `${it.last_run.env} · ${answer(it.last_run)} · sent by ${by(it.last_run)} · ${it.runs} run${it.runs === 1 ? "" : "s"}`;   // the name beside it is the time
+  return `saved by ${it.saved_by === "ai" ? "your AI" : "you"} ${when(it.updated_at)} · ${ran ? `last run ${ran}` : "not run yet"}`;
+};
+
+/** Saved payloads and history together, most recently used on top, then the file's examples. */
 function items() {
   if (!P) return [];
   const ex = P.data.examples;
   return [
-    ...P.data.payloads.map((p) => ({ ...p, kind: "saved" })),
+    ...[
+      ...P.data.payloads.map((p) => ({ ...p, kind: "saved" })),
+      ...P.data.history.map((h) => ({ ...h, id: `history:${h.id}`, entry: h.id, kind: "history", name: when(h.last_run.at) })),
+    ].sort((a, b) => lastUse(b).localeCompare(lastUse(a))),
     ...ex.map((request, i) => ({ id: `example:${i}`, kind: "example", name: ex.length > 1 ? `Example ${i + 1}` : "Example", request })),
   ];
 }
@@ -125,7 +146,22 @@ const newPayload = () => leaveThen(() => {
   const skeleton = createRunner({ collection: P.collection, ep: P.ep }).skeleton();
   startEditing({ name: "", request: Object.fromEntries(Object.entries(skeleton).filter(([, v]) => v !== undefined)) });
 });
-const clone = (it) => leaveThen(() => startEditing({ name: `${it.name} copy`, request: it.request, note: it.note, tags: it.tags, source: it.id }));
+// A history entry has no name of its own, so its copy starts as a new payload.
+const clone = (it) => leaveThen(() => startEditing(it.kind === "history" ? { name: "", request: it.request } : { name: `${it.name} copy`, request: it.request, note: it.note, tags: it.tags, source: it.id }));
+
+function removeHistory(it) {
+  confirmRemove({
+    title: "Delete from history?", action: "Delete", keep: "Keep it",
+    text: `This request and ${it.runs === 1 ? "its run" : `all ${it.runs} runs of it`} are removed for good, not moved to .trash. Saved payloads stay; one with the same content no longer shows as run. Run results are not touched.`,
+    run: async () => {
+      try {
+        await api("/api/ui/history/delete", { collection: P.collection, endpoint: P.id, id: it.entry });
+        await reload({ force: true }); await load();
+        toast("Deleted from history", "ok");
+      } catch (e) { toast(e.message, "fail"); }
+    },
+  });
+}
 
 async function openInDocs(it) {
   const runner = createRunner({ collection: P.collection, ep: P.ep });
@@ -145,7 +181,7 @@ async function openInDocs(it) {
 function remove(it) {
   confirmRemove({
     title: "Delete payload?", action: "Delete", keep: "Keep it",
-    text: `"${it.name}" is moved to .trash in the workspace. The endpoint and its other payloads are not touched.`,
+    text: `"${it.name}" is moved to .trash in the workspace and deleted from there after 30 days. The endpoint and its other payloads are not touched.`,
     run: async () => {
       try {
         await api("/api/ui/payload/delete", { collection: P.collection, endpoint: P.id, id: it.id });
@@ -164,7 +200,7 @@ function showPeek(it, chip) {
   if (!host || getComputedStyle(side).position === "fixed") return;   // the narrow drawer covers the page
   const r = host.getBoundingClientRect(), c = chip.getBoundingClientRect();
   peek = el("div", { class: "pl-peek" },
-    el("div", { class: "pl-peek-head" }, el("b", { class: "ell" }, it.name), el("span", { class: "hint" }, it.kind === "example" ? "example in the endpoint file" : `saved by ${it.saved_by === "ai" ? "your AI" : "you"}`)),
+    el("div", { class: "pl-peek-head" }, el("b", { class: "ell" }, it.name), el("span", { class: "hint" }, about(it))),
     it.note ? el("div", { class: "hint" }, it.note) : null,
     el("pre", { class: "mono" }, JSON.stringify(it.request, null, 2)));
   const arrow = el("div", { class: "pl-arrow" });
@@ -218,19 +254,19 @@ export function buildPayloadPanel(aside) {
     if (!active()) return;
     drawPanel();
     // Someone else (the AI, another window) added or removed a payload: fetch again, unless that would replace text being edited.
-    if (P && !edit && (endpointOf(P.collection, P.id)?.payloads ?? 0) !== P.data.payloads.length) loadSoon();
+    if (P && !edit && (endpointOf(P.collection, P.id)?.payloads ?? 0) !== items().length) loadSoon();
   });
 }
 
 function chip(it) {
-  const b = el("button", { type: "button", class: `pl-chip ${it.kind}`, "aria-pressed": String(picked()?.id === it.id && !(edit && !edit.id)),
+  const b = el("button", { type: "button", class: `pl-chip ${it.kind} ${tone(it.last_run)}`, "aria-label": `${it.kind} ${it.name}${it.last_run ? `, ${answer(it.last_run)}` : ""}`, "aria-pressed": String(picked()?.id === it.id && !(edit && !edit.id)),
     onmouseenter: () => { if (matchMedia("(hover:hover)").matches) peekWait = setTimeout(() => showPeek(it, b), peek ? 0 : 150); },
     onmouseleave: () => clearTimeout(peekWait),
     onfocus: () => { if (b.matches(":focus-visible")) showPeek(it, b); }, onblur: hidePeek,
     onclick: () => { hidePeek(); leaveThen(() => {
       pick(it.id); draw(); side.classList.remove("open");
       if (!ui.keepOpen) { ui.epOpen = false; ui.plOpen = true; keepUi(); layout(); }
-    }); } }, icon(it.kind === "example" ? "seal" : "person"), el("span", { class: "ell" }, it.name));
+    }); } }, icon({ example: "seal", history: "clock", saved: "person" }[it.kind]), el("span", { class: "ell" }, it.name));
   return b;
 }
 
@@ -245,9 +281,11 @@ function drawPanel() {
   const term = accentFold(S.q.trim());
   const epHit = !term || !e || accentFold(`${e.id} ${e.method} ${e.path} ${e.summary ?? ""}`).includes(term);
   const shown = epHit ? all : all.filter((x) => accentFold(x.name).includes(term));
-  count.textContent = P.data.payloads.length ? String(P.data.payloads.length) : "";   // saved ones, like the number on the row
+  count.textContent = all.length ? String(all.length) : "";   // every chip, like the number on the row
   const add = P.data.login ? null : el("button", { type: "button", class: "pl-chip add", title: "New payload", "aria-label": "New payload", onclick: () => { side.classList.remove("open"); newPayload(); } }, icon("plus"));
-  flow.replaceChildren(...[add, ...shown.map(chip)].filter(Boolean),
+  const cut = shown.length > MANY && showAll !== P.key && !term ? shown.slice(0, MANY) : shown;
+  const more = cut.length < shown.length ? el("button", { type: "button", class: "pl-chip", onclick: () => { showAll = P.key; drawPanel(); } }, `Show all ${shown.length}`) : null;
+  flow.replaceChildren(...[add, ...cut.map(chip), more].filter(Boolean),
     ...(shown.length ? [] : [el("div", { class: "hint" }, P.data.login ? "A login endpoint has no payloads." : all.length ? "Nothing matches the search." : "No payloads yet. Add one with +.")]));
 }
 
@@ -300,13 +338,12 @@ function drawMain() {
       status.classList.toggle("bad", !!p.error);
     };
   } else {
-    line.append(el("b", { class: "ell" }, it.name),
-      el("span", { class: "hint" }, it.kind === "example" ? "Example written in the endpoint file (change it in API Docs, or clone it here)" : `saved by ${it.saved_by === "ai" ? "your AI" : "you"} · ${new Date(it.updated_at).toLocaleString()}`));
+    line.append(el("b", { class: "ell" }, it.kind === "history" ? `Sent ${it.name}` : it.name), el("span", { class: "hint" }, about(it)));
     actions.append(...[
       iconButton("toDocs", "Open in API Docs", () => openInDocs(it)),
       it.kind === "saved" ? iconButton("edit", "Edit", () => startEditing(it)) : null,
       iconButton("clone", "Clone", () => clone(it)),
-      it.kind === "saved" ? iconButton("trash", "Delete", () => remove(it), { class: "icon del" }) : null,
+      it.kind !== "example" ? iconButton("trash", "Delete", () => (it.kind === "saved" ? remove(it) : removeHistory(it)), { class: "icon del" }) : null,
     ].filter(Boolean));
   }
 
@@ -319,6 +356,9 @@ function drawMain() {
 }
 
 function draw() { drawPanel(); drawMain(); }
+
+// Runs made meanwhile (by your AI, or in another window) show when the person comes back to the window.
+addEventListener("focus", () => { if (active() && P && !edit) loadSoon(); });
 
 // Leaving the tab drops what belongs to it; the question about unsaved edits was asked before we get here.
 onView(() => { if (!active()) { edit = null; P = null; namesRead = false; hidePeek(); } });

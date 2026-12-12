@@ -112,3 +112,6 @@ export function fieldRows(root: import("../learn.js").Node, diffs: import("../le
   walk(root, "", root.n);
   return rows;
 }
+
+/** Whether the endpoint's body is sent as a form, where every field travels as text. */
+export const isFormEndpoint = (ep: Endpoint) => /^(multipart\/form-data|application\/x-www-form-urlencoded)/i.test((ep.request as { body?: { content_type?: string } } | undefined)?.body?.content_type ?? "");

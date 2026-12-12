@@ -7,6 +7,8 @@ import { redactText, redactValue } from "../redact.js";
 import { applyCredential, resolveRequest, send, summarize, wireBody, type AuthProfile, type ResolvedRequest, type RunInput, type RunResult } from "../runner.js";
 import type { Endpoint, LoadedWorkspace } from "../types.js";
 import { writeAtomic } from "../atomic.js";
+import { DEFAULT_KEEP_DAYS, ensureGitignore, normalizeRequest, readHistory, recordRun } from "../history.js";
+import { isFormEndpoint } from "./shared.js";
 import { SAFE_ID, MAX_RUNS, maskFormSecrets } from "./shared.js";
 import type { Core } from "./core.js";
 import type { Learning } from "./learning.js";
@@ -37,8 +39,10 @@ export class Runs {
     const secrets = await this.core.knownSecrets(w, run.collection);
     const id = randomUUID().slice(0, 8);
     const raw = await send(this.core.fetchImpl, req.method, applied.url, applied.headers, wireBody(req)).catch((e: Error) => {
+      this.remember(w, run, ep, 0, actor, approvalId);   // a request that got no answer was still sent
       throw new Error(redactText(`Request failed: ${e.message}`, secrets));
     });
+    this.remember(w, run, ep, raw.status, actor, approvalId);
     const result = summarize({ id, at: new Date().toISOString(), actor, approval_id: approvalId, collection: run.collection, endpoint: run.endpoint, env: run.env }, ep, { method: req.method, url: req.url, hadBody: req.body !== undefined || !!req.form }, raw, secrets, responseLimit(w.meta.limits?.response_chars));
     // What was sent, redacted, so "start from the last run" works without keeping a credential anywhere.
     result.input = maskFormSecrets(redactValue(run.input ?? {}, secrets), ep);
@@ -53,6 +57,20 @@ export class Runs {
     this.core.audit.write({ type: "run_executed", actor, run_id: id, approval_id: approvalId, collection: run.collection, endpoint: run.endpoint, env: run.env, status: result.status, ms: result.ms });
     if (actor === "human" && asSent !== undefined) return { ...stored, text: asSent };
     return stored;
+  }
+
+
+  /** Keeps what was sent, before anything is masked. Losing history must never fail a run. */
+  private remember(w: LoadedWorkspace, run: RunInput, ep: Endpoint, status: number, actor: "human" | "agent", approvalId?: string) {
+    if (ep.role === "login") return;   // its request is a password
+    try {
+      const root = this.core.o.workspaceRoot;
+      const first = !existsSync(join(root, "history"));
+      const request = normalizeRequest(run.input, isFormEndpoint(ep));
+      // Before the first file exists, so it is never outside .gitignore. Said once: the workspace may be a git repository that predates this.
+      if (first && ensureGitignore(root)) this.core.notice("history.started", {}, "apistack now keeps what each run sent under history/, as sent. It was added to .gitignore because it can hold passwords.", undefined, "system");
+      recordRun(root, run.collection, run.endpoint, request, { at: new Date().toISOString(), status, env: run.env, actor, ...(approvalId ? { approval_id: approvalId } : {}) }, w.meta.history?.keep_days ?? DEFAULT_KEEP_DAYS);
+    } catch (e) { this.core.audit.write({ type: "history_failed", actor: "system", endpoint: run.endpoint, message: (e as Error).message.slice(0, 200) }); }
   }
 
 
@@ -100,6 +118,13 @@ export class Runs {
 
   // ---------- docs: try, last run, validation ----------
   lastRun(collection: string, endpoint: string, env: string): { input: unknown; at: string } | undefined {
+    // History has the request as it was sent; the run records are masked and only stand in for runs made before history existed.
+    try {
+      const sent = readHistory(this.core.o.workspaceRoot, collection, endpoint, this.core.ws().meta.history?.keep_days ?? DEFAULT_KEEP_DAYS)
+        .flatMap((e) => e.runs.filter((r) => r.env === env).map((r) => ({ input: e.request, at: r.at })))
+        .sort((a, b) => b.at.localeCompare(a.at))[0];
+      if (sent) return sent;
+    } catch { /* an unknown name: the records below answer */ }
     const dir = join(this.core.o.workspaceRoot, "runs");
     if (!existsSync(dir)) return undefined;
     const files = readdirSync(dir).filter((n) => n.endsWith(".json")).map((n) => ({ n, m: statSync(join(dir, n)).mtimeMs })).sort((a, b) => b.m - a.m).slice(0, 300);

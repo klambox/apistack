@@ -91,10 +91,10 @@ const ind = (...kids) => { const k = kids.filter(Boolean); return k.length ? el(
 /** A tool that appears over the end of the name on hover or focus, taking no room of its own (a zero-width anchor). Not shown on touch: the row's "..." menu has the same action. */
 const overlay = (btn) => el("span", { class: "ovl hover-only" }, btn);
 
-/** How many payloads are saved: the Payloads tab's counter. Nothing when none. */
+/** The Payloads tab's counter: every chip the list would show, saved, history and examples. Nothing when none. */
 function payloadChip(n) {
   if (!n) return null;
-  const tip = `${n} saved payload${n === 1 ? "" : "s"}`;
+  const tip = `${n} payload${n === 1 ? "" : "s"}`;
   return el("span", { class: "ep-runs", "data-tip": tip, role: "img", "aria-label": tip }, String(n));
 }
 
@@ -332,7 +332,7 @@ export function confirmDeleteFolder(c, folder) {
       : el("div", { style: "display:grid;gap:8px" },
           el("p", {}, `This deletes ${inside.length} endpoint${inside.length === 1 ? "" : "s"}${subs.length ? ` and ${subs.length} folder${subs.length === 1 ? "" : "s"} inside it` : ""}.`),
           inside.length ? el("p", { class: "hint mono", style: "overflow-wrap:anywhere" }, list) : null,
-          el("p", { class: "hint" }, "The files move to the .trash folder of your workspace, so they can be restored by hand. Their saved payloads move to .trash with them. Run history, learned schemas and logins are not touched. It is refused if a login profile or a flow uses one of them.")),
+          el("p", { class: "hint" }, "The files move to the .trash folder of your workspace, so they can be restored by hand. Their saved payloads and history move to .trash with them and are deleted from there after 30 days. Run history, learned schemas and logins are not touched. It is refused if a login profile or a flow uses one of them.")),
     run: async () => {
       try {
         const r = await api("/api/ui/folder/delete", { collection, folder, with_endpoints: !empty });
