@@ -738,7 +738,6 @@ aside.side:not(.payload-mode) .pl-only { display:none }
 .pl-row { display:flex; align-items:center; flex:none; border-bottom:1px solid var(--border); padding-right:6px }
 .pl-h { flex:1; min-width:0; justify-content:flex-start; gap:6px; border:0; background:transparent; border-radius:0; padding:7px 10px; min-height:34px; text-transform:uppercase; letter-spacing:.03em; font-size:calc(11px * var(--fs)); color:var(--muted); transform:none !important; filter:none !important }
 .pl-h[aria-expanded="true"] { color:var(--text) }
-.pl-sec > .pl-h { border-bottom:1px solid var(--border) }
 .pl-caret { display:inline-flex } .pl-caret .ic { width:12px; height:12px }
 .pl-h[aria-expanded="true"] .pl-caret { transform:rotate(90deg) }
 .pl-cur { display:none; align-items:center; gap:6px; min-width:0; text-transform:none; letter-spacing:0; color:var(--text) }
@@ -750,14 +749,33 @@ aside.side:not(.payload-mode) .pl-only { display:none }
 .payload-mode[data-pl="closed"] .pl-sec { flex:0 0 auto }
 .payload-mode[data-pl="closed"] :is(.pl-flow, .pl-split) { display:none }
 .pl-sec { display:flex; flex-direction:column; min-height:0 }
-.pl-sec .pl-h { flex:none }
 /* The divider is just the line: it lights up when it can be dragged. */
 .pl-split { flex:none; height:7px; margin:-3px 0; cursor:row-resize; touch-action:none; position:relative; z-index:3; outline:none }
 .pl-split::after { content:""; position:absolute; left:0; right:0; top:3px; height:1px; background:var(--border); transition:background .12s ease }
 .pl-split:focus-visible::after, .pl-split.drag::after { background:var(--accent); height:3px; top:2px }
 @media (hover:hover) { .pl-split:hover::after { background:var(--accent); height:3px; top:2px } }
 @media (pointer:coarse) { .pl-split { height:19px; margin:-9px 0 } .pl-split::after { top:9px } }
-.pl-flow { flex:1; min-height:0; display:flex; flex-wrap:wrap; gap:4px; align-content:flex-start; padding:6px 10px 12px; touch-action:pan-y }
+.pl-flow { flex:1; min-height:0; display:flex; flex-direction:column; gap:2px; padding:6px 10px 12px; overflow-y:auto; touch-action:pan-y }
+.pl-flow > * { flex:none }
+.pl-group { display:flex; flex-wrap:wrap; gap:4px; padding:1px 0 }
+.pl-gh { display:flex; align-items:center; gap:8px; margin:8px 0 2px; color:var(--muted); font-size:calc(10px * var(--fs)); text-transform:uppercase; letter-spacing:.03em }
+.pl-gh::after { content:""; flex:1; order:1; border-top:1px solid var(--border) }
+.pl-gh em { order:2; font-style:normal; font-family:var(--font-mono) }
+/* Compact: the chips of a group fill each row from edge to edge; one left alone keeps its own width. */
+.pl-flow[data-view="compact"] .pl-chip[data-id] { flex:1 1 auto; justify-content:center }
+.pl-flow[data-view="compact"] .pl-chip.lone[data-id] { flex:0 1 auto }
+/* List: a row each, with the time and the answer in columns that line up. */
+.pl-flow[data-view="list"] .pl-group { flex-direction:column; flex-wrap:nowrap; gap:3px }
+.pl-flow[data-view="list"] .pl-chip[data-id] { width:100%; gap:6px }
+.pl-chip .pl-nm { flex:1; min-width:0; text-align:left }
+.pl-chip .pl-when, .pl-chip .pl-code { flex:none; font-family:var(--font-mono); font-size:calc(10.5px * var(--fs)); color:var(--muted); white-space:nowrap }
+.pl-chip .pl-code { width:4ch; text-align:right; color:inherit }
+.pl-chip.add, .pl-chip.more { align-self:flex-start }
+/* the header of the list: its name folds it, the two controls sit beside it */
+.pl-sec-h { display:flex; align-items:center; gap:2px; flex:none; padding-right:6px; border-bottom:1px solid var(--border) }
+.pl-sec-h .icon.on { color:var(--accent) }
+.pm-item[aria-checked="true"] { color:var(--accent) }
+.pm-item .ic { margin-right:8px; vertical-align:-2px; flex:none }
 /* Chips carry no border: resting ones are a soft wash, the chosen one is the accent. */
 /* Chips have no border: the tint says how the last run went (grey: never run), resting ones are dim, the chosen one is the bright one. */
 .pl-chip { --tone:var(--muted); display:inline-flex; align-items:center; gap:3px; max-width:100%; min-height:0; border:0; border-radius:9px; padding:2px 8px; font-size:calc(11px * var(--fs)); line-height:1.5; font-variant-numeric:tabular-nums; box-shadow:none; outline:none; transform:none !important; filter:none !important; background:color-mix(in srgb, var(--tone) 22%, transparent); color:color-mix(in srgb, var(--text) 88%, transparent) }

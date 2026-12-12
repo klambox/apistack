@@ -15,10 +15,11 @@ import { S, onView, onTree, reload, setLeaveCheck, endpointOf, collectionOf, col
 import { calendar } from "./calendar.js";
 import { filterChips, inRange, pinHit, shortDate as date, usedDays } from "./payload-days.js";
 import * as W from "./watch.js";
+import { GROUP_BY, groupChips, sentAt } from "./payload-groups.js";
 import { PAGE, neighbour, pageLimit } from "./payload-chips.js";
 
 const KEYS = ["path_params", "query", "headers", "body"];
-const ui = { split: 1 / 3, keepOpen: false, epOpen: true, plOpen: true, ...store.get("payload.ui", {}) };
+const ui = { split: 1 / 3, keepOpen: false, epOpen: true, plOpen: true, group: "none", view: "compact", ...store.get("payload.ui", {}) };
 const keepUi = () => { store.set("payload.ui", ui); setPayloadRange(ui.range); };
 setPayloadRange(ui.range);
 const picks = store.get("payload.sel", {});
@@ -84,9 +85,10 @@ const judged = new Map();               // what the check said about a text, so 
 const clock = (d) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 function when(at) {
   const d = new Date(at);
-  return d.toDateString() === new Date().toDateString() ? clock(d) : `${date(d)} ${clock(d)}`;
+  return d.toDateString() === new Date().toDateString() ? clock(d) : full(at);
 }
-const full = (at) => `${date(new Date(at))} ${clock(new Date(at))}`;
+// the year is written only when it is not this one
+const full = (at) => { const d = new Date(at), y = d.getFullYear(); return `${date(d)}${y === new Date().getFullYear() ? "" : ` ${y}`} ${clock(d)}`; };
 const tone = (run) => (!run ? "" : run.status === 0 || run.status >= 500 ? "bad" : run.status >= 400 ? "warn" : "good");
 const answer = (run) => (run.status ? `answered ${run.status}` : "got no answer");
 const by = (run) => (run.actor === "agent" ? "agent" : "you");
@@ -305,13 +307,13 @@ function foldEndpoints(mouse) {
   folding = fold;
   side.addEventListener("pointerleave", folding, { once: true });
 }
-let epHead, split, section, flow, count, keepBtn, epName;
+let epHead, split, section, flow, count, keepBtn, epName, plHead, groupBtn, viewBtn;
 function layout() {
   side.style.setProperty("--split", String(ui.split));
   side.dataset.ep = ui.epOpen ? "open" : "closed";
   side.dataset.pl = ui.plOpen ? "open" : "closed";
   epHead.setAttribute("aria-expanded", String(ui.epOpen));
-  section.firstChild.setAttribute("aria-expanded", String(ui.plOpen));
+  plHead.setAttribute("aria-expanded", String(ui.plOpen));
   split.setAttribute("aria-valuenow", String(Math.round(ui.split * 100)));
   keepBtn.setAttribute("aria-pressed", String(ui.keepOpen));
   keepBtn.title = keepBtn.ariaLabel = ui.keepOpen ? "The endpoint list stays open. Click to let it fold after you pick a payload" : "Keep the endpoint list open";
@@ -327,9 +329,15 @@ export function buildPayloadPanel(aside) {
   keepBtn = iconButton("keepopen", "Keep the endpoint list open", () => { dropFold(); ui.keepOpen = !ui.keepOpen; if (ui.keepOpen) ui.epOpen = true; keepUi(); layout(); });
   count = el("span", { class: "hint" });
   flow = el("div", { class: "pl-flow scroll", onscroll: hidePeek, onmouseleave: hidePeek });
-  const plHead = el("button", { type: "button", class: "pl-h", onclick: () => { ui.plOpen = !ui.plOpen; if (!ui.plOpen) ui.epOpen = true; keepUi(); layout(); } },
+  plHead = el("button", { type: "button", class: "pl-h", onclick: () => { ui.plOpen = !ui.plOpen; if (!ui.plOpen) ui.epOpen = true; keepUi(); layout(); } },
     el("span", { class: "pl-caret" }, icon("chevron")), el("span", {}, "Payloads"), count);
-  section = el("section", { class: "pl-sec pl-only" }, plHead, flow);
+  groupBtn = iconButton("byNone", "Group payloads", () => openMenu(groupBtn,
+    GROUP_BY.map(([id, label, ic]) => ({ label, icon: ic, checked: ui.group === id, run: () => { ui.group = id; keepUi(); drawControls(); drawPanel(); } }))), { "aria-haspopup": "menu", "aria-expanded": "false" });
+  viewBtn = iconButton("viewCompact", "View", () => { ui.view = ui.view === "list" ? "compact" : "list"; keepUi(); drawControls(); drawPanel(); });
+  section = el("section", { class: "pl-sec pl-only" }, el("div", { class: "pl-sec-h" }, plHead, groupBtn, viewBtn), flow);
+  // Which chip ends up alone on a row depends on the width, and on the list being on screen at all.
+  new ResizeObserver(() => fitChips()).observe(flow);
+  drawControls();
   split = el("div", { class: "pl-split pl-only", role: "separator", "aria-orientation": "horizontal", tabindex: "0", title: "Drag to resize, or use the arrow keys",
     "aria-label": "Height of the endpoint list", "aria-valuemin": "15", "aria-valuemax": "75",
     onkeydown: (e) => { const d = e.key === "ArrowUp" ? -0.05 : e.key === "ArrowDown" ? 0.05 : 0; if (!d) return; e.preventDefault(); setSplit(ui.split + d); keepUi(); },
@@ -359,15 +367,54 @@ function visible(chips) {
   return filterChips(chips, { range: ui.range, term, fold: accentFold, endpointHit });
 }
 
-function chip(it) {
-  const b = el("button", { type: "button", class: `pl-chip ${it.kind} ${tone(it.last_run)}`, "data-id": it.id, "aria-label": `${it.kind} ${it.name}${it.last_run ? `, ${answer(it.last_run)}` : ""}`, "aria-pressed": String(picked()?.id === it.id && !(edit && !edit.id)),
+/** Each button shows the icon of what is on now; its tooltip says it in words. */
+function drawControls() {
+  const [, label, ic] = GROUP_BY.find(([id]) => id === ui.group) ?? GROUP_BY[0];
+  const list = ui.view === "list";
+  const show = (btn, name, title) => { btn.replaceChildren(icon(name)); btn.title = title; btn.setAttribute("aria-label", title); };
+  show(groupBtn, ic, `Group payloads: ${label}`);
+  groupBtn.classList.toggle("on", ui.group !== "none");
+  show(viewBtn, list ? "viewList" : "viewCompact", list ? "View: one payload a row. Click for compact" : "View: compact. Click for one payload a row");
+  flow.dataset.view = list ? "list" : "compact";
+}
+
+/** In the compact view a row is stretched to both edges, except a chip left alone on it. The last one is at least as wide as the row above starts. */
+function fitChips() {
+  if (!flow) return;
+  for (const box of flow.querySelectorAll(".pl-group")) {
+    const all = [...box.children];
+    for (const c of all) { c.classList.remove("lone"); c.style.minWidth = ""; }
+    if (ui.view === "list") continue;
+    const tops = all.map((c) => c.offsetTop);
+    all.forEach((c, i) => { if (tops.filter((t) => t === tops[i]).length === 1) c.classList.add("lone"); });
+    const last = all.at(-1);
+    if (!last?.matches(".lone[data-id]")) continue;
+    const above = tops.filter((t) => t < tops.at(-1)).at(-1);
+    const first = above === undefined ? null : all.find((c, i) => tops[i] === above && c.dataset.id);
+    if (first) last.style.minWidth = `${first.getBoundingClientRect().width}px`;
+  }
+}
+
+/** The text of one chip. Under a header naming a single day, a time needs no date; a list row also says when and what came back. */
+function chipText(it, oneDay) {
+  const at = sentAt(it);
+  const time = at ? (oneDay ? clock(new Date(at)) : when(at)) : "";   // today needs no date, wherever the chip sits
+  const name = it.kind === "history" && time ? time : it.name;
+  if (ui.view !== "list") return [el("span", { class: "ell" }, name)];
+  const note = it.kind === "history" || it.kind === "example" ? "" : time || "never run";
+  return [el("span", { class: "ell pl-nm" }, name), el("span", { class: "pl-when" }, note), el("span", { class: "pl-code" }, it.last_run ? String(it.last_run.status || "–") : "–")];
+}
+
+/** `selected` is passed in: working it out reads the whole list, which must not happen once per chip. */
+function chip(it, oneDay, selected) {
+  const b = el("button", { type: "button", class: `pl-chip ${it.kind} ${tone(it.last_run)}`, "data-id": it.id, "aria-label": `${it.kind} ${it.name}${it.last_run ? `, ${answer(it.last_run)}` : ""}`, "aria-pressed": String(selected === it.id),
     onmouseenter: () => { if (matchMedia("(hover:hover)").matches) peekWait = setTimeout(() => showPeek(it, b), peek ? 0 : 150); },
     onmouseleave: () => clearTimeout(peekWait),
     onfocus: () => { if (b.matches(":focus-visible")) showPeek(it, b); }, onblur: hidePeek,
     onclick: (ev) => { hidePeek(); const mouse = ev.detail > 0 && matchMedia("(hover:hover)").matches; leaveThen(() => {
       pick(it.id); draw(); side.classList.remove("open");
       if (!ui.keepOpen) foldEndpoints(mouse);
-    }); } }, icon({ example: "seal", history: "clock", saved: "person" }[it.kind]), el("span", { class: "ell" }, it.name));
+    }); } }, icon({ example: "seal", history: "clock", saved: "person", execute: "play" }[it.kind]), ...chipText(it, oneDay));
   return b;
 }
 
@@ -385,12 +432,26 @@ function drawPanel() {
   const add = P.login || P.scope ? null : el("button", { type: "button", class: "pl-chip add", title: "New payload", "aria-label": "New payload", onclick: () => { side.classList.remove("open"); newPayload(); } }, icon("plus"));
   if (page.key !== P.key) page = { key: P.key, limit: PAGE };
   const current = edit ? null : picked();
-  page.limit = pageLimit(page.limit, current ? shown.findIndex((x) => x.id === current.id) : -1);
-  const cut = shown.slice(0, page.limit);
-  const more = cut.length < shown.length ? el("button", { type: "button", class: "pl-chip more", onclick: () => { loadMore(); flow.querySelectorAll(".pl-chip[data-id]")[cut.length]?.focus(); } },
-    "Load more", el("span", { class: "hint" }, String(shown.length - cut.length))) : null;
-  flow.replaceChildren(...[add, ...cut.map(chip), more].filter(Boolean),
+  // The page of 300 counts chips in the order they are shown; a header counts all of its group.
+  const groups = groupChips(shown, ui.group);
+  const order = groups.flatMap((g) => g.items);
+  page.limit = pageLimit(page.limit, current ? order.findIndex((x) => x.id === current.id) : -1);
+  const drawn = new Set(order.slice(0, page.limit));
+  const more = drawn.size < order.length ? el("button", { type: "button", class: "pl-chip more", onclick: () => { loadMore(); flow.querySelectorAll(".pl-chip[data-id]")[drawn.size]?.focus(); } },
+    "Load more", el("span", { class: "hint" }, String(order.length - drawn.size))) : null;
+  const headed = ui.group !== "none";
+  const selected = edit && !edit.id ? null : (current ?? picked())?.id;
+  const boxes = groups.flatMap((g) => {
+    const chips = g.items.filter((x) => drawn.has(x)).map((x) => chip(x, g.oneDay, selected));
+    if (!chips.length) return [];
+    return [...(g.label ? [el("div", { class: "pl-gh", role: "heading", "aria-level": "3" }, el("span", {}, g.label), el("em", {}, String(g.items.length)))] : []),
+      el("div", { class: "pl-group" }, ...chips)];
+  });
+  // "New payload" leads the list; above the headers when there are some.
+  if (add) { if (headed || !boxes.length) boxes.unshift(el("div", { class: "pl-group" }, add)); else boxes[0].prepend(add); }
+  flow.replaceChildren(...boxes, ...(more ? [more] : []),
     ...(shown.length ? [] : [el("div", { class: "hint pl-none" }, P.login ? "A login endpoint has no payloads." : any ? "Nothing matches the filters." : P.scope ? "No payloads under here yet." : "Run this endpoint in API Docs, or save a payload there.")]));
+  fitChips();
 }
 
 function loadMore() { page.limit += PAGE; drawPanel(); }

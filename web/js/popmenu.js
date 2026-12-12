@@ -1,4 +1,4 @@
-import { el } from "./dom.js";
+import { icon, el } from "./dom.js";
 
 let current = null;
 export const menuOpen = () => !!current;
@@ -14,7 +14,7 @@ export function openMenu(anchor, items, { onClose } = {}) {
   const btns = [];
   for (const it of items) {
     if (it === "-") { box.append(el("div", { class: "pm-sep", role: "separator" })); continue; }
-    const b = el("button", { type: "button", role: "menuitem", class: "pm-item" + (it.danger ? " danger" : ""), onclick: () => { const run = it.run; close(true); run?.(); } }, it.label);
+    const b = el("button", { type: "button", role: it.checked === undefined ? "menuitem" : "menuitemradio", "aria-checked": it.checked === undefined ? null : String(it.checked), class: "pm-item" + (it.danger ? " danger" : ""), onclick: () => { const run = it.run; close(true); run?.(); } }, it.icon ? icon(it.icon) : null, it.label);
     btns.push(b); box.append(b);
   }
   document.body.append(box);
