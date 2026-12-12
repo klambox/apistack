@@ -91,10 +91,14 @@ export function chipCount(root: string, collection: string, endpoint: string, o:
 }
 const counted = new Map<string, { key: string; n: number }>();
 
-/** Deleted endpoints, payloads and history stay in .trash this long, at most. */
+/** Everything deleted (endpoints, payloads, history, feedback) stays in .trash this long, at most. */
 export const TRASH_DAYS = 30;
+// Two shapes of stamp: a date in the name (endpoints, payloads, history), or milliseconds since 1970 (deleted feedback).
+const MILLIS = /\.(\d{13})\.md$/;
 const STAMPED = /\.(\d{4}-\d\d-\d\dT)(\d\d)-(\d\d)-(\d\d)-(\d{3}Z)(\.yaml)?$/;
 function trashedAt(name: string): number | undefined {
+  const ms = MILLIS.exec(name);
+  if (ms) return Number(ms[1]);
   const m = STAMPED.exec(name);
   return m ? Date.parse(`${m[1]}${m[2]}:${m[3]}:${m[4]}.${m[5]}`) : undefined;
 }
@@ -113,11 +117,11 @@ function cleanTrash(root: string, keepDays: number, now = Date.now()): void {
     for (const e of dirs(d)) {
       const p = join(d, e.name);
       if (e.isDirectory()) { sweep(p); if (!readdirSync(p).length) rmdirSync(p); }
-      else if (e.name.endsWith(".yaml") && old(e.name)) rmSync(p, { force: true });
+      else if ((e.name.endsWith(".yaml") || MILLIS.test(e.name)) && old(e.name)) rmSync(p, { force: true });
     }
   };
   for (const c of dirs(top)) {
-    if (!c.isDirectory() || c.name === "feedback") continue;   // deleted feedback notes are not part of this
+    if (!c.isDirectory()) continue;
     for (const e of dirs(join(top, c.name, "history"))) {
       if (!e.isDirectory() || trashedAt(e.name) === undefined) continue;
       const dir = join(top, c.name, "history", e.name);

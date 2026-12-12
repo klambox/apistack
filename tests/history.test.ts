@@ -179,6 +179,17 @@ describe("run history", () => {
     expect(existsSync(join(trash, "mine.yaml"))).toBe(true);
   });
 
+  it("expires deleted feedback too, also beside the endpoints of a collection called feedback", () => {
+    const days = (n: number) => Date.now() - n * 86_400_000;
+    const trash = join(f.ws, ".trash", "feedback");
+    mkdirSync(trash, { recursive: true });
+    const old = [`20260101-000000-a.${days(31)}.md`, `ep.one.${new Date(days(31)).toISOString().replace(/[:.]/g, "-")}.yaml`];
+    const kept = [`20260101-000000-b.${days(1)}.md`, "my-own-notes.md"];
+    for (const n of [...old, ...kept]) writeFileSync(join(trash, n), "x");
+    cleanUp(f.ws, 90);
+    expect(readdirSync(trash).sort()).toEqual(kept.sort());
+  });
+
   it("treats the same request made two ways as one", () => {
     const a = requestId(normalizeRequest({ query: { b: 1, a: "x", empty: "" }, headers: {}, body: { y: 2, x: 1 } }, false));
     expect(requestId(normalizeRequest({ body: { x: 1, y: 2 }, query: { a: "x", b: 1 }, path_params: {} }, false))).toBe(a);

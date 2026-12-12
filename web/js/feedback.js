@@ -53,11 +53,11 @@ export async function feedbackPanel() {
         el("button", { type: "button", class: "primary", onclick: () => copy(bundle(notes, data.system), host) }, icon("copy"), "Copy all"),
         iconButton("plus", "New feedback", () => form()),
         el("span", { class: "hint" }, warning()),
-        iconButton("trash", "Delete all feedback", () => remove(notes, `Delete all ${notes.length} feedback notes? The files are moved to .trash in the workspace. Nothing else is touched.`), { class: "icon del" })),
+        iconButton("trash", "Delete all feedback", () => remove(notes, `Delete all ${notes.length} feedback notes? The files are moved to .trash in the workspace and deleted from there after 30 days. Nothing else is touched.`), { class: "icon del" })),
       ...(unsaved ? [unsaved] : []),
       ...notes.map((n) => el("div", { class: "fbk-row" },
         el("button", { type: "button", class: "fbk-open", onclick: () => one(n) }, el("span", { class: "chip" }, n.kind), el("span", { class: "ell grow" }, n.title), el("span", { class: "fbk-when mono" }, when(n.created_at))),
-        iconButton("trash", "Delete this feedback", () => remove([n], `Delete "${n.title}"? The file is moved to .trash in the workspace. Nothing else is touched.`), { class: "icon del" }))));
+        iconButton("trash", "Delete this feedback", () => remove([n], `Delete "${n.title}"? The file is moved to .trash in the workspace and deleted from there after 30 days. Nothing else is touched.`), { class: "icon del" }))));
   }
 
   function one(n) {
@@ -67,7 +67,7 @@ export async function feedbackPanel() {
         el("span", { class: "hint" }, warning()),
         iconButton("copy", "Copy this feedback", () => copy(bundle([n], data.system), host)),
         iconButton("edit", "Edit this feedback", () => form(n.id)),
-        iconButton("trash", "Delete this feedback", () => remove([n], `Delete "${n.title}"? The file is moved to .trash in the workspace. Nothing else is touched.`), { class: "icon del" })),
+        iconButton("trash", "Delete this feedback", () => remove([n], `Delete "${n.title}"? The file is moved to .trash in the workspace and deleted from there after 30 days. Nothing else is touched.`), { class: "icon del" })),
       el("h3", {}, n.title),
       el("div", { class: "hint mono" }, [n.kind, when(n.created_at), n.tool && `apistack ${n.tool}`, n.os, n.node && `Node ${n.node}`].filter(Boolean).join(" | ")),
       markdown(n.body));
