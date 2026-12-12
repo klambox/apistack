@@ -141,7 +141,7 @@ async function openApprovals(anchor) {
         a.stale ? el("div", { class: "chip fail" }, "Changed since it was requested. Approving will be refused.") : null),
       el("div", { class: "row" },
         el("button", { type: "button", class: "primary", disabled: a.error ? true : null, onclick: async () => { const r = await api("/api/ui/approvals/approve", { id: a.id }); toast(`Approval ${r.status}${r.error ? ": " + r.error : ""}`, r.status === "approved" ? "ok" : "fail"); box._close(); refreshInfo(); } }, "Approve"),
-        el("button", { type: "button", class: "danger", onclick: async () => { await api("/api/ui/approvals/deny", { id: a.id }); box._close(); refreshInfo(); } }, "Deny")))) : [el("div", { class: "empty" }, "Nothing waiting.")])),
+        el("button", { type: "button", class: "deny", onclick: async () => { await api("/api/ui/approvals/deny", { id: a.id }); box._close(); refreshInfo(); } }, "Deny")))) : [el("div", { class: "empty" }, "Nothing waiting.")])),
       sectionHead("Recent decisions (last 7 days)", "Clear", history.length, "Hide these decisions in this browser", clear),
       el("div", { class: "list" }, ...(history.length ? history.slice(0, 20).map(historyRow) : [el("div", { class: "empty" }, "No decisions to show.")])));
   }, { width: 460 });

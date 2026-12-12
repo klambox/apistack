@@ -1,4 +1,4 @@
-import { el, api, toast, icon, store, tooltip, TOKEN, statusWord } from "./dom.js";
+import { el, api, toast, icon, iconButton, store, tooltip, TOKEN, statusWord } from "./dom.js";
 import { createEditor, sweepEditors } from "./editor.js";
 import { jsonViewer } from "./jsonview.js";
 import { selectField } from "./dropdown.js";
@@ -257,7 +257,7 @@ function renderDocs(inner, { collection, data, reloadPage, setActions, ctx }) {
   }
   const runBtn = el("button", { type: "button", class: "primary", onclick: () => doRun() }, icon("play"), "Run");
   runner.onBlocked = () => syncRun();
-  const syncRun = () => { runBtn.disabled = editing || running || !runner.canRun || !!runner.blocked; runBtn.title = runner.blocked ? runner.blocked : !runner.canRun ? (runner.needsLogin ? "Log in first" : runner.isLogin ? "Set a login profile for this endpoint first (New endpoint: Use it as this collection's login)" : "Set the environment URL first") : (runner.isLogin ? "Log in with these values. The token is kept in your token store." : "Send this request now. You are the approval."); };
+  const syncRun = () => { runBtn.classList.toggle("hidden", editing); runBtn.disabled = editing || running || !runner.canRun || !!runner.blocked; runBtn.title = runner.blocked ? runner.blocked : !runner.canRun ? (runner.needsLogin ? "Log in first" : runner.isLogin ? "Set a login profile for this endpoint first (New endpoint: Use it as this collection's login)" : "Set the environment URL first") : (runner.isLogin ? "Log in with these values. The token is kept in your token store." : "Send this request now. You are the approval."); };
   const payloadSec = section("payload", "Payload", {
     strip: () => el("div", { class: "chip-strip" }, runner.notice()),
     extra: () => [runBtn],
@@ -427,13 +427,13 @@ function renderDocs(inner, { collection, data, reloadPage, setActions, ctx }) {
   }
 
   // ---- editing the documentation (pinned Edit / Save / Cancel) ----
-  const editBtn = el("button", { type: "button", onclick: startEdit }, "Edit");
+  const editBtn = iconButton("edit", "Edit the documentation", startEdit);
   setActions(editBtn);
   const redrawAll = () => { for (const s of [infoSec, headersSec, payloadSec, responseSec]) s.redraw(); syncRun(); };
   const stopGuarding = () => setLeaveCheck(null);
   function startEdit() {
     editing = true; E = {}; infoSec.node.hidden = false;
-    setActions(el("button", { type: "button", class: "primary", onclick: save }, "Save"), el("button", { type: "button", onclick: cancel }, "Cancel"));
+    setActions(el("button", { type: "button", class: "primary commit", onclick: save }, "Save"), iconButton("x", "Cancel editing", cancel));
     delRow.style.display = "";
     redrawAll();
     // Leaving with unsaved edits asks first: another endpoint or tab here, a reload or a closed window in the browser.
@@ -454,7 +454,7 @@ function renderDocs(inner, { collection, data, reloadPage, setActions, ctx }) {
   const problems = el("div", { class: "sec" });
   // Delete sits at the very end of the page, far from Save and Cancel, so one slip of the pointer cannot reach it.
   const delRow = el("div", { class: "sec", style: "display:none" },   // shown only while editing; style, because the .sec rule beats the hidden attribute
-    el("div", { style: "display:flex;justify-content:flex-end;padding-top:24px" }, el("button", { type: "button", class: "danger", title: "Delete this endpoint", onclick: confirmDelete }, "Delete endpoint")));
+    el("div", { style: "display:flex;justify-content:flex-end;padding-top:24px" }, iconButton("trash", "Delete this endpoint", confirmDelete, { class: "icon del" })));
   inner.append(problems, delRow);
 
   /** Marks each message on the editor it belongs to, so the problem is next to the text that caused it. */

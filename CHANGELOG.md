@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- One button style across the tool: actions are quiet (no fill, no border) and each view has at most one filled button. Edit, Cancel and the feedback actions are icons. Removing turns red when you point at it or focus it, and is filled red only in the dialog that asks; the safe answer there is still the focused one.
+
 ## 0.15.0
 
 - Collections can share a login: "Share login with matching collections" in the New collection and Details dialogs, off by default. It applies when both opt in and their login requests have the same method and address. Logging in or out of one covers all of them. Log in once again after updating, so the saved token can be shared. An older apistack reports a `collection.yaml` that uses it as invalid.

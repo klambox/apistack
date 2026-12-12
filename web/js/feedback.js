@@ -44,20 +44,20 @@ export async function feedbackPanel() {
   function list() {
     const notes = data.notes;
     const unsaved = drafts().new ? el("div", { class: "row" }, el("span", { class: "hint" }, "You have a new note that is not saved yet."), el("button", { type: "button", onclick: () => form() }, "Continue it")) : null;
-    const add = (cls) => el("button", { type: "button", class: cls, onclick: () => form() }, icon("plus"), "New feedback");
+    const add = () => el("button", { type: "button", class: "primary", onclick: () => form() }, icon("plus"), "New feedback");
     if (!notes.length) return host.replaceChildren(
       el("p", { class: "muted" }, "Write your own, or ask your AI to write one about a problem or an idea with apistack. Each note appears here."),
-      ...(unsaved ? [unsaved] : [el("div", {}, add("primary"))]));
+      ...(unsaved ? [unsaved] : [el("div", {}, add())]));
     host.replaceChildren(
       el("div", { class: "fbk-bar" },
         el("button", { type: "button", class: "primary", onclick: () => copy(bundle(notes, data.system), host) }, icon("copy"), "Copy all"),
-        add(""),
+        iconButton("plus", "New feedback", () => form()),
         el("span", { class: "hint" }, warning()),
-        el("button", { type: "button", class: "danger", onclick: () => remove(notes, `Delete all ${notes.length} feedback notes? The files are moved to .trash in the workspace. Nothing else is touched.`) }, "Delete all")),
+        iconButton("trash", "Delete all feedback", () => remove(notes, `Delete all ${notes.length} feedback notes? The files are moved to .trash in the workspace. Nothing else is touched.`), { class: "icon del" })),
       ...(unsaved ? [unsaved] : []),
       ...notes.map((n) => el("div", { class: "fbk-row" },
         el("button", { type: "button", class: "fbk-open", onclick: () => one(n) }, el("span", { class: "chip" }, n.kind), el("span", { class: "ell grow" }, n.title), el("span", { class: "fbk-when mono" }, when(n.created_at))),
-        iconButton("trash", "Delete this feedback", () => remove([n], `Delete "${n.title}"? The file is moved to .trash in the workspace. Nothing else is touched.`)))));
+        iconButton("trash", "Delete this feedback", () => remove([n], `Delete "${n.title}"? The file is moved to .trash in the workspace. Nothing else is touched.`), { class: "icon del" }))));
   }
 
   function one(n) {
@@ -65,9 +65,9 @@ export async function feedbackPanel() {
       el("div", { class: "fbk-bar" },
         el("button", { type: "button", class: "ghost", onclick: list }, "Back"),
         el("span", { class: "hint" }, warning()),
-        el("button", { type: "button", onclick: () => copy(bundle([n], data.system), host) }, icon("copy"), "Copy"),
-        el("button", { type: "button", onclick: () => form(n.id) }, "Edit"),
-        el("button", { type: "button", class: "danger", onclick: () => remove([n], `Delete "${n.title}"? The file is moved to .trash in the workspace. Nothing else is touched.`) }, "Delete")),
+        iconButton("copy", "Copy this feedback", () => copy(bundle([n], data.system), host)),
+        iconButton("edit", "Edit this feedback", () => form(n.id)),
+        iconButton("trash", "Delete this feedback", () => remove([n], `Delete "${n.title}"? The file is moved to .trash in the workspace. Nothing else is touched.`), { class: "icon del" })),
       el("h3", {}, n.title),
       el("div", { class: "hint mono" }, [n.kind, when(n.created_at), n.tool && `apistack ${n.tool}`, n.os, n.node && `Node ${n.node}`].filter(Boolean).join(" | ")),
       markdown(n.body));
@@ -103,9 +103,9 @@ export async function feedbackPanel() {
     };
     host.replaceChildren(
       el("div", { class: "fbk-bar" },
-        el("button", { type: "button", class: "ghost", onclick: cancel }, "Cancel"),
+        iconButton("x", "Cancel", cancel),
         el("span", { class: "hint" }, "Leave out passwords, tokens, real addresses and business data: you will be sending this."),
-        el("button", { type: "button", class: "primary", onclick: save }, "Save")),
+        el("button", { type: "button", class: "primary commit", onclick: save }, "Save")),
       err, latest,
       el("label", { class: "field" }, el("span", {}, "Title"), title),
       el("div", { class: "fbk-kind" }, el("span", { class: "lbl" }, "Kind"), kind.node),

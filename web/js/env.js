@@ -30,7 +30,7 @@ export function environmentsPanel() {
       el("div", { class: "line" }, dot, color.node, name,
         el("label", { class: "row", style: "gap:6px;flex:none", title: "Every agent run here needs your approval, whatever the endpoint says" }, prod, el("span", { class: "hint" }, "Production")),
         el("button", { type: "button", class: "icon", title: r.hidden ? "Hidden in the tool. Click to show" : "Shown in the tool. Click to hide", "aria-label": r.hidden ? "Show environment" : "Hide environment", onclick: () => { r.hidden = !r.hidden; draw(); } }, icon(r.hidden ? "eyeoff" : "eye")),
-        el("button", { type: "button", class: "icon", title: "Remove environment", "aria-label": "Remove environment", onclick: () => { rows.splice(i, 1); draw(); } }, icon("trash"))),
+        el("button", { type: "button", class: "icon del", title: "Remove environment", "aria-label": "Remove environment", onclick: () => { rows.splice(i, 1); draw(); } }, icon("trash"))),
       el("div", { class: "line" }, url));
   }));
   draw();

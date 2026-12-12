@@ -3,7 +3,7 @@ import { el } from "./dom.js";
 const TYPED = new Set(["text", "password", "number", "email", "url", "search", "tel"]);
 
 /**
- * Enter in a one-line field takes the dialog's default button, the filled one in the footer. Not while an input method is composing
+ * Enter in a one-line field takes the dialog's default button: the filled one in the footer, or the safe one of a confirmation. Not while an input method is composing
  * (Vietnamese, Japanese...: that Enter only commits the word), not on key repeat, and not when the field already used the key.
  * Textareas, editors, checkboxes and buttons keep what Enter means to them.
  */
@@ -37,7 +37,7 @@ export function openModal({ title, body, actions, height, width, onClose }) {
   let taken = 0;
   overlay.addEventListener("keydown", (e) => {
     if (!enterTakes(e)) return;
-    const b = overlay.querySelector(".mf button.primary");
+    const b = overlay.querySelector(".mf button.primary, .mf button.safe");
     if (!b || b.disabled) return;   // disabled while a login is on its way, so it is not sent twice
     e.preventDefault();
     if (e.timeStamp - taken < 800) return;   // a quick second Enter must not create the same thing twice
@@ -46,20 +46,20 @@ export function openModal({ title, body, actions, height, width, onClose }) {
   });
   document.body.append(overlay);
   addEventListener("keydown", onKey, true);
-  overlay.querySelector("input, textarea, .dd, button.primary")?.focus();
+  overlay.querySelector("input, textarea, .dd, button.primary, button.safe")?.focus();
   return { close };
 }
 
 /**
- * The one confirmation for removing anything. The safe answer is the filled button and has the focus, so Enter and Esc both keep;
- * the action is the red-bordered one. `text` (or a `body` node) says what goes and what is not touched. `onKeep` runs when nothing
+ * The one confirmation for removing anything. The safe answer is the quiet button and has the focus, so Enter and Esc both keep;
+ * the action is the one filled red button. `text` (or a `body` node) says what goes and what is not touched. `onKeep` runs when nothing
  * was removed, however the dialog was left.
  */
 export function confirmRemove({ title, text, body, action, keep = "Keep them", run, onKeep, width = 420 }) {
   let removing = false;
   const content = body ?? Object.assign(document.createElement("p"), { textContent: text });
   return openModal({ title, width, body: content, onClose: () => { if (!removing) onKeep?.(); }, actions: ({ close }) => [
-    Object.assign(document.createElement("button"), { type: "button", className: "primary", textContent: keep, onclick: close }),
+    Object.assign(document.createElement("button"), { type: "button", className: "safe", textContent: keep, onclick: close }),
     Object.assign(document.createElement("button"), { type: "button", className: "danger", textContent: action, onclick: () => { removing = true; close(); run(); } }),
   ] });
 }

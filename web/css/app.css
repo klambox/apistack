@@ -137,7 +137,21 @@ button:disabled { opacity:.4; cursor:default }
 button.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent) }
 button.ghost { background:transparent; border-color:transparent; color:var(--muted) }
 @media (hover:hover) { button.ghost:hover:not(:disabled) { color:var(--text); background:var(--panel); filter:none; transform:none } }
-button.danger { background:transparent; border-color:var(--fail); color:var(--fail) }
+/* A1: an action is quiet (no fill, no border) unless it is the one the view is there for (.primary). :where adds no specificity,
+ * so a button with a class of its own keeps the look its component gives it. */
+button:where(:not([class]), [class=""], [class="hidden"], .safe, .danger, .hl) { background:transparent; border-color:transparent; color:var(--muted) }
+@media (hover:hover) { button:where(:not([class]), [class=""], [class="hidden"], .safe, .danger, .hl):hover:not(:disabled, [role="tab"]) { background:var(--code-bg); color:var(--text); filter:none; transform:none } }
+button.hl { color:var(--accent) }
+button.commit { min-width:72px; justify-content:center }
+/* Removing looks like any other action until it is aimed at. It is filled only in the dialog that asks for it. */
+button.danger:focus-visible, button.icon.del:focus-visible { color:var(--fail) }
+@media (hover:hover) { button.danger:hover:not(:disabled), button.icon.del:hover:not(:disabled) { color:var(--fail) } }
+.modal .mf button { min-width:72px; justify-content:center }
+.modal .mf button.danger { background:var(--fail); border-color:var(--fail); color:var(--bg) }
+/* The safe answer has the focus without being filled, so the ring must show however the dialog was opened: Enter takes it. */
+.modal .mf button.safe:focus { border-color:var(--accent); color:var(--text) }
+/* Deny in the approval list keeps its outline: next to a filled Approve, a quiet Deny would lean the human towards approving. */
+button.deny { background:transparent; border-color:var(--fail); color:var(--fail) }
 button.ok { background:color-mix(in srgb, var(--ok) 22%, transparent); border-color:var(--ok) }
 button.icon { padding:0; width:30px; height:30px; justify-content:center; background:transparent; border-color:transparent; color:var(--muted); position:relative }
 button.icon svg, .ic { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.3; stroke-linecap:round; stroke-linejoin:round; flex:none }
@@ -261,7 +275,7 @@ main.main { min-width:0; min-height:0; display:flex; flex-direction:column }
 /* The endpoint header stays put while the page scrolls underneath it. */
 .ep-head { display:flex; align-items:center; gap:10px; padding:8px 14px; border-bottom:1px solid var(--border); background:var(--panel); min-width:0 }
 .ep-head .title { flex:1; min-width:0 }
-.ep-actions { display:flex; align-items:center; gap:8px; flex:none }
+.ep-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex:none; min-width:110px }
 .seg { display:inline-flex; border:1px solid var(--border); border-radius:5px; overflow:hidden }
 .seg button { border:0; border-radius:0; background:transparent; color:var(--muted); padding:4px 10px; transform:none !important; filter:none !important }
 .seg button[aria-pressed="true"] { background:var(--bg); color:var(--text) }

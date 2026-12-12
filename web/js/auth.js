@@ -116,7 +116,7 @@ export function collectionBar(colName) {
     return el("span", { class: "row" },
       dot(statusKind(st), `${p.name} in ${env?.name}: ${label[st]}`),
       el("span", { class: "hint auth-text", ...(shared ? { title: shared } : {}) }, `${p.name}${p.from ? " via " + p.from.split("/")[0] : ""}: ${label[st]}${shared ? " · shared" : ""}`),
-      st === "no_credential_needed" ? null : el("button", { type: "button", class: ok ? "" : "primary", onclick: () => openLogin(colName, p) }, icon("key"), ok ? "Log in again" : "Log in"),
+      st === "no_credential_needed" ? null : el("button", { type: "button", class: ok ? "" : "hl", onclick: () => openLogin(colName, p) }, icon("key"), ok ? "Log in again" : "Log in"),
       ok && st !== "no_credential_needed" && !p.from ? el("button", { type: "button", onclick: () => logout(colName, p, env.id) }, icon("logout"), "Log out") : null);
   });
   return el("div", { class: "bar" },

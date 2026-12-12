@@ -185,9 +185,9 @@ export function buildWatchPanel(body) {
     const items = W.watches();
     count.textContent = String(items.length); count.classList.toggle("hidden", !items.length);   // before the return: the handle shows it while the panel is collapsed
     if (!open || held) return;
-    const clearW = iconButton("trash", "Clear all: stop watching every parameter", () => confirmClear(), { class: "icon" });
+    const clearW = iconButton("trash", "Clear all: stop watching every parameter", () => confirmClear(), { class: "icon del" });
     clearW.disabled = !items.length;
-    const clearV = iconButton("trash", "Delete the variables listed here", () => confirmClearVars(), { class: "icon" });
+    const clearV = iconButton("trash", "Delete the variables listed here", () => confirmClearVars(), { class: "icon del" });
     clearV.disabled = !shownVars().length;
     const addVar = el("span", { class: "wp-sec-x" }, clearV, iconButton("plus", "New variable", () => openVariableDialog({ envId: currentEnv() }), { class: "icon wp-add" }));
     // A redraw replaces the rows; keep keyboard focus on the same control of the same row so a menu action or a refresh does not drop it to the page.
