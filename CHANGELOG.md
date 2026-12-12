@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Chips are smaller across the tool.
 - Payloads: a new tab to keep requests per endpoint. Save, edit, copy and delete them; files live under `payloads/` in your workspace. Deleting an endpoint or folder moves its payloads to `.trash`; renaming a collection keeps them. Login endpoints have none.
 - AI clients can list, read and save payloads (`list_payloads`, `get_payload`, `save_payload`). They cannot save credentials and see secret fields blanked.
 - A payload you save is stored exactly as written, secrets included, and your agent can read the file.

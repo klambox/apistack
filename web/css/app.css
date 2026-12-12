@@ -182,8 +182,11 @@ label.field { display:grid; gap:4px } label.field > span, .lbl { font-size:calc(
 /* ---- chips, tags, status ---- */
 /* Twice the font's own offset on the opposite side moves the text by that offset (inkcenter.js). In em, so it follows the text size. */
 .chip, .chip-label, .chip-x { --pill-top:max(0px, calc(var(--ink-low, 0) * -2em)); --pill-bottom:max(0px, calc(var(--ink-low, 0) * 2em)) }
-.chip { display:inline-flex; align-items:center; gap:4px; border:1px solid var(--border); border-radius:12px; padding:var(--pill-top) 9px var(--pill-bottom); font-size:calc(11.5px * var(--fs)); line-height:1.2; color:var(--muted); background:transparent; min-height:24px }
-button.chip { padding:var(--pill-top) 9px var(--pill-bottom); border-radius:12px }
+.chip { display:inline-flex; align-items:center; gap:3px; border:1px solid var(--border); border-radius:9px; padding:var(--pill-top) 6px var(--pill-bottom); font-size:calc(10px * var(--fs)); line-height:14px; color:var(--muted); background:transparent; min-height:18px }
+button.chip { padding:var(--pill-top) 6px var(--pill-bottom); border-radius:9px }
+/* A message in a box borrows the chip's colours, not its size: it has to stay readable. */
+div.chip:is(.ok, .fail, .warn) { border-radius:12px; padding:var(--pill-top) 9px var(--pill-bottom); font-size:calc(11.5px * var(--fs)); line-height:1.2; min-height:24px }
+@media (pointer:coarse) { button.chip { min-height:34px; padding-inline:10px; border-radius:17px } }
 button.chip[aria-pressed="true"], .chip.accent { border-color:var(--accent); color:var(--accent) }
 .chip.ok { border-color:var(--ok); color:var(--ok) } .chip.fail { border-color:var(--fail); color:var(--fail) } .chip.warn { border-color:var(--warning); color:var(--warning) }
 .chip .x { cursor:pointer; opacity:.7 } .chip .x:hover { opacity:1 }
@@ -436,15 +439,14 @@ table.t td.n, table.t th.n { text-align:right }
 .chip-strip .icon { width:24px; height:24px; flex:none; font-size:calc(15px * var(--fs)) }
 .rchip { padding:0 2px 0 0; gap:0 }
 .rchip[aria-pressed="true"], .chip[aria-pressed="true"] { background:color-mix(in srgb, currentColor 14%, transparent) }
-.chip-label { border:0; background:transparent; color:inherit; line-height:1.2; padding:var(--pill-top) 4px var(--pill-bottom) 9px; min-height:20px; transform:none !important; filter:none !important }
-.chip-x { border:0; background:transparent; color:inherit; opacity:.65; line-height:1.2; padding:var(--pill-top) 6px var(--pill-bottom); min-height:20px; transform:none !important; filter:none !important; font-size:calc(13px * var(--fs)) }
+.chip-label { border:0; background:transparent; color:inherit; line-height:14px; padding:var(--pill-top) 4px var(--pill-bottom) 6px; min-height:16px; transform:none !important; filter:none !important }
+.chip-x { border:0; background:transparent; color:inherit; opacity:.65; line-height:14px; padding:var(--pill-top) 4px var(--pill-bottom); min-height:16px; transform:none !important; filter:none !important; font-size:calc(13px * var(--fs)) }
 @media (hover:hover) { .chip-x:hover { opacity:1 } }
 .ed-status { display:flex; align-items:center; gap:10px }
 .ed-status-text { flex:1 }
 .ed-status.ed-status-err { color:var(--fail) }
 .ed-status-extra { display:flex; align-items:center; gap:6px; flex:none; max-width:70%; overflow-x:auto; scrollbar-width:none }
 .ed-status-extra::-webkit-scrollbar { display:none }
-.ed-status .chip { min-height:18px; padding:var(--pill-top) 7px var(--pill-bottom); font-size:calc(11px * var(--fs)) }
 .ed-status button.ghost { padding:1px 6px; font-size:calc(11.5px * var(--fs)) }
 
 /* Copy and Download float at the bottom right of the editor, above the status line, and follow the same hover rule as the tools */
