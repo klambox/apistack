@@ -10,6 +10,11 @@ import { COLLECTION_NAME, ENDPOINT_ID, hashOf } from "./service/shared.js";
  */
 export interface Run { at: string; status: number; env: string; actor: "human" | "agent"; approval_id?: string }
 export interface HistoryEntry { id: string; request: Record<string, unknown>; runs: Run[] }   // runs: newest first
+/** What the latest run of a request answered: the masked copy, as in runs/. No headers (a cookie can be there) and never the exact text. */
+export interface KeptResponse {
+  at: string; env: string; status: number; ms: number; content_type?: string; body: unknown;
+  truncated: boolean; size?: number; shown?: number; file?: { content_type: string; size: number; filename?: string };
+}
 
 export const DEFAULT_KEEP_DAYS = 90;           // 0 means never delete
 export const MAX_ENTRIES = 300, MAX_LINES = 3000, MAX_ENTRY_BYTES = 256 * 1024;
@@ -47,6 +52,27 @@ export function normalizeRequest(input: unknown, form: boolean): Record<string, 
 
 export const requestId = (normalized: Record<string, unknown>) => hashOf(JSON.stringify(normalized)).slice(0, 16);
 
+/**
+ * The number of each entry (hash -> number), one file per endpoint. Only sequence.ts chooses numbers; this is where they are kept.
+ * history/ never reaches git, so these mean something on this machine only.
+ */
+export const NUMBERS_FILE = "numbers.json";
+export function readNumbers(dir: string): Record<string, number> {
+  try {
+    const data = JSON.parse(readFileSync(join(dir, NUMBERS_FILE), "utf8")) as Record<string, unknown>;
+    return Object.fromEntries(Object.entries(data).filter(([h, n]) => HISTORY_ID.test(h) && Number.isInteger(n))) as Record<string, number>;
+  } catch { return {}; }
+}
+export function writeNumbers(dir: string, numbers: Record<string, number>): void {
+  if (Object.keys(numbers).length) writeAtomic(join(dir, NUMBERS_FILE), JSON.stringify(numbers), "utf8");
+  else rmSync(join(dir, NUMBERS_FILE), { force: true });
+}
+/** A removed entry leaves no trace: the hash of a request with a password in it could be used to guess the password. */
+function forgetNumbers(dir: string, keep: (hash: string) => boolean) {
+  const all = readNumbers(dir), kept = Object.fromEntries(Object.entries(all).filter(([h]) => keep(h)));
+  if (Object.keys(kept).length !== Object.keys(all).length) writeNumbers(dir, kept);
+}
+
 function readLines(dir: string): (Run & { h: string })[] {
   const file = join(dir, "runs.jsonl");
   if (!existsSync(file)) return [];
@@ -73,8 +99,29 @@ function writeLines(dir: string, lines: (Run & { h: string })[]) {
 export function prune(dir: string, keepDays: number) {
   const lines = readLines(dir), kept = keptLines(lines, keepDays);
   if (kept.length !== lines.length) writeLines(dir, kept);
-  const used = new Set(kept.map((l) => `${l.h}.json`));
-  for (const n of readdirSync(dir)) if (n.endsWith(".json") && !used.has(n)) rmSync(join(dir, n), { force: true });
+  const used = new Set(kept.flatMap((l) => [`${l.h}.json`, responseName(l.h)]));
+  for (const n of readdirSync(dir)) if (n.endsWith(".json") && n !== NUMBERS_FILE && !used.has(n)) rmSync(join(dir, n), { force: true });
+  const alive = new Set(kept.map((l) => l.h));
+  forgetNumbers(dir, (hash) => alive.has(hash));
+}
+
+const responseName = (id: string) => `${id}.response.json`;
+
+/** Kept beside the request it answered and replaced by every run of it, so there is only ever the latest. */
+export function recordResponse(root: string, collection: string, endpoint: string, id: string, response: KeptResponse): void {
+  const dir = historyDir(root, collection, endpoint);
+  if (!HISTORY_ID.test(id) || !existsSync(join(dir, `${id}.json`))) return;
+  writeAtomic(join(dir, responseName(id)), JSON.stringify({ schema_version: 1, ...response }, null, 2), "utf8");
+}
+
+/** A run that got no answer leaves none: an older one must not pass for the latest. */
+export function dropResponse(root: string, collection: string, endpoint: string, id: string): void {
+  if (HISTORY_ID.test(id)) rmSync(join(historyDir(root, collection, endpoint), responseName(id)), { force: true });
+}
+
+export function readResponse(root: string, collection: string, endpoint: string, id: string): KeptResponse | undefined {
+  if (!HISTORY_ID.test(id)) throw new Error("Invalid history id");
+  try { return JSON.parse(readFileSync(join(historyDir(root, collection, endpoint), responseName(id)), "utf8")) as KeptResponse; } catch { return undefined; }
 }
 
 /** The whole tree: an endpoint that never runs again must lose its old entries too. Run when the server starts and when the keeping time changes. */
@@ -94,6 +141,15 @@ export function runCounts(root: string, collection: string, endpoint: string, ke
   const out = new Map<string, number>();
   const dir = historyDir(root, collection, endpoint);
   for (const l of keptLines(readLines(dir), keepDays)) out.set(l.h, (out.get(l.h) ?? 0) + 1);
+  for (const h of [...out.keys()]) if (!existsSync(join(dir, `${h}.json`))) out.delete(h);
+  return out;
+}
+
+/** When each entry was first sent: the order in which entries without a number get theirs. */
+export function firstRuns(root: string, collection: string, endpoint: string, keepDays: number): Map<string, string> {
+  const out = new Map<string, string>();
+  const dir = historyDir(root, collection, endpoint);
+  for (const l of keptLines(readLines(dir), keepDays)) if (!out.has(l.h) || l.at < out.get(l.h)!) out.set(l.h, l.at);
   for (const h of [...out.keys()]) if (!existsSync(join(dir, `${h}.json`))) out.delete(h);
   return out;
 }
@@ -134,16 +190,23 @@ export function deleteHistory(root: string, collection: string, endpoint: string
   if (rest.length === lines.length) throw new Error("That history entry no longer exists");
   writeLines(dir, rest);
   rmSync(join(dir, `${id}.json`), { force: true });
+  rmSync(join(dir, responseName(id)), { force: true });
+  forgetNumbers(dir, (hash) => hash !== id);
   return lines.length - rest.length;
+}
+
+/** Adds the lines .gitignore does not have yet, under a comment saying why. Returns true when it added any. */
+export function ignoreLines(root: string, why: string, lines: string[]): boolean {
+  const file = join(root, ".gitignore");
+  const have = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const rows = new Set(have.split(/\r?\n/).map((l) => l.trim()));
+  const missing = lines.filter((l) => !rows.has(l));
+  if (!missing.length) return false;
+  writeAtomic(file, `${have}${have && !have.endsWith("\n") ? "\n" : ""}# apistack: ${why}\n${missing.join("\n")}\n`, "utf8");
+  return true;
 }
 
 /** history/ holds requests as they were sent, so it is kept out of git, in the trash too. Returns true when lines were added. */
 export function ensureGitignore(root: string): boolean {
-  const file = join(root, ".gitignore");
-  const have = existsSync(file) ? readFileSync(file, "utf8") : "";
-  const rows = new Set(have.split(/\r?\n/).map((l) => l.trim()));
-  const missing = ["history/", ".trash/*/history/"].filter((l) => !rows.has(l));
-  if (!missing.length) return false;
-  writeAtomic(file, `${have}${have && !have.endsWith("\n") ? "\n" : ""}# apistack: requests exactly as sent, which may hold passwords\n${missing.join("\n")}\n`, "utf8");
-  return true;
+  return ignoreLines(root, "requests exactly as sent, which may hold passwords", ["history/", ".trash/*/history/"]);
 }

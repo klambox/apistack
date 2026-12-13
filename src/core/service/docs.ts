@@ -1,6 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
-import { parse, parseDocument, stringify } from "yaml";
+import { isMap, parse, parseDocument, stringify } from "yaml";
 import { validate } from "../schemas.js";
 import type { Endpoint } from "../types.js";
 import { writeAtomic } from "../atomic.js";
@@ -155,6 +155,35 @@ export class DocsEditing {
     this.core.audit.write({ type: "endpoint_saved", actor: "human", collection, endpoint: id, keys: changed.join(",") });
     this.core.notice("endpoint.edited", { collection, endpoint: id }, `Human edited ${collection}/${id} in the UI (${changed.join(", ")}).`);
     return { hash: hashOf(next), problems: [], changed };
+  }
+
+
+  /**
+   * Cuts the `examples` block out of an endpoint file and leaves every other byte as it was (rewriting the document would reflow it).
+   * Comments above the block and after it stay. Throws when the cut would not give the same file minus that key.
+   */
+  dropExamples(collection: string, id: string, actor: "human" | "system" = "human"): void {
+    const { file, next } = this.examplesCut(collection, id);
+    writeAtomic(file, next, "utf8");
+    this.core.audit.write({ type: "endpoint_saved", actor, collection, endpoint: id, keys: "examples" });
+  }
+
+  /** The file as it would be without its examples; throws when they cannot be cut out. Writes nothing, so it can be asked first. */
+  examplesCut(collection: string, id: string): { file: string; next: string } {
+    const file = this.core.endpointFile(collection, id);
+    const text = readFileSync(file, "utf8");
+    const doc = parseDocument(text);
+    const pair = isMap(doc.contents) ? doc.contents.items.find((p) => String(p.key) === "examples") : undefined;
+    const from = (pair?.key as { range?: number[] } | undefined)?.range?.[0], to = (pair?.value as { range?: number[] } | undefined)?.range?.[2];
+    const start = from === undefined ? -1 : text.lastIndexOf("\n", from) + 1;
+    if (from === undefined || to === undefined || text.slice(start, from).trim()) throw new Error("the examples block could not be cut out of the file: move it by hand");
+    const lines = text.slice(start, to).match(/[^\n]*\n|[^\n]+$/g) ?? [];
+    let keep = "";
+    while (lines.length > 1 && /^(#.*)?\r?\n?$/.test(lines.at(-1)!)) keep = lines.pop() + keep;
+    const next = text.slice(0, start) + keep + text.slice(to);
+    const { examples: _, ...rest } = doc.toJS() as Record<string, unknown>;
+    if (JSON.stringify(parse(next)) !== JSON.stringify(rest) || validate("endpoint", rest).length) throw new Error("the examples block could not be cut out of the file: move it by hand");
+    return { file, next };
   }
 
 

@@ -5,18 +5,20 @@ import { configDir, loadSettings } from "./config.js";
 import { workspaceFile } from "./workspace-key.js";
 import { jsonPath } from "./jsonpath.js";
 import { writeAtomic } from "./atomic.js";
+import { isSensitiveKey } from "./redact.js";
 
 /**
  * Watched parameters: addresses the human wants to keep an eye on (a path in a request or in a response, for one endpoint in one environment),
  * each with the last value seen. They live in ONE per-user file per workspace, outside the workspace, so the agent cannot plant entries and a
  * code update cannot lose them. Values come from runs the human made from the page, whose input and response were already redacted by the
- * run itself; the file never holds a credential header. Everything the page sends is validated here, nothing is trusted.
+ * run itself, never from history/ (which is as sent); the file never holds a credential header, and a key that reads like a secret
+ * cannot be watched in a request. Everything the page sends is validated here, nothing is trusted.
  */
 export interface WatchItem {
   id: string;
   collection: string; endpoint: string; env: string;
-  /** What the path is read from. Only a response body can be watched: what a person typed in a payload is not kept (it could be anything, a secret included). */
-  root: "response";
+  /** What the path is read from: the body that came back, or what was sent (path_params, query or body, never headers). */
+  root: "request" | "response";
   /** JSONPath in the dialect of core/jsonpath.ts, so a watch can later become a flow variable: $.body.id, $.path_params.orderId, $.body.lines[0].sku. */
   path: string;
   pinned: boolean;
@@ -37,13 +39,28 @@ const file = (workspace: string) => workspaceFile(configDir(), "watch", workspac
 export const idOf = (w: Pick<WatchItem, "collection" | "endpoint" | "env" | "root" | "path">) =>
   createHash("sha256").update([w.collection, w.endpoint, w.env, w.root, w.path].join("\n")).digest("hex").slice(0, 12);
 
-/** Only response paths, and they start at body. Anything else (a request, headers above all) is refused. */
+/** A response path starts at body; a request path at path_params, query or body. Headers are refused in both. */
 export function checkAddress(root: unknown, path: unknown): string | undefined {
-  if (root !== "response") return "only a response can be watched";
+  if (root !== "response" && root !== "request") return "only a request or a response can be watched";
   if (typeof path !== "string" || path.length > 300) return "path must be a JSONPath string";
-  if (!/^\$\.body(?=$|[.\[])/.test(path)) return "a response path starts with $.body";
+  if (root === "response" && !/^\$\.body(?=$|[.\[])/.test(path)) return "a response path starts with $.body";
+  if (root === "request" && !/^\$\.(path_params|query|body)(?=$|[.\[])/.test(path)) return "a request path starts with $.path_params, $.query or $.body";
+  if (root === "request" && [...path.matchAll(/\.([^.\[\]]+)|\['([^']*)'\]/g)].some((m) => isSensitiveKey(m[1] ?? m[2]))) return "a value that reads like a secret cannot be watched";
   try { jsonPath({}, path); } catch (e) { return (e as Error).message; }
   return undefined;
+}
+
+/** Whether a request path runs through a field the endpoint's schema declares secret, at any depth and whatever its name. */
+export function declaredSecret(request: unknown, path: string): boolean {
+  type Node = { format?: string; writeOnly?: boolean; properties?: Record<string, Node>; items?: Node };
+  const parts = [...path.matchAll(/\.([^.\[\]]+)|\['([^']*)'\]|\[(\d+)\]/g)].map((m) => ({ key: m[1] ?? m[2], index: m[3] !== undefined }));
+  const [root, ...rest] = parts;
+  let node = (request as Record<string, { schema?: Node }> | undefined)?.[root?.key ?? ""]?.schema;
+  for (const p of rest) {
+    node = p.index ? node?.items : node?.properties?.[p.key!];
+    if (node?.format === "password" || node?.writeOnly === true) return true;
+  }
+  return false;
 }
 
 const keep = (v: unknown): { value: unknown; truncated?: true } => {
@@ -57,7 +74,7 @@ function clean(raw: unknown): WatchItem | undefined {
   const r = raw as Record<string, unknown>;
   for (const k of ["collection", "endpoint", "env"]) if (typeof r[k] !== "string" || !NAME.test(r[k] as string)) return undefined;
   if (checkAddress(r.root, r.path)) return undefined;
-  const item: WatchItem = { id: "", collection: r.collection as string, endpoint: r.endpoint as string, env: r.env as string, root: "response", path: r.path as string, pinned: r.pinned === true };
+  const item: WatchItem = { id: "", collection: r.collection as string, endpoint: r.endpoint as string, env: r.env as string, root: r.root as WatchItem["root"], path: r.path as string, pinned: r.pinned === true };
   item.id = idOf(item);
   if ("value" in r) { const k = keep(r.value); if (k.value !== undefined) { item.value = k.value; if (k.truncated || r.truncated === true) item.truncated = true; } }
   if (typeof r.at === "string") item.at = r.at.slice(0, 40);
@@ -121,10 +138,12 @@ export function clearWatches(workspace: string): number {
 /** Updates one watch from one run. A failed run or a missing path keeps the last good value and says why. */
 function applyRun(it: WatchItem, run: { input?: unknown; body?: unknown; status: number; at: string; run: string; bodyTruncated?: boolean }): void {
   const had = it.value !== undefined;
-  if (run.status >= 400) { it.note = `last run failed (${run.status})${had ? ", showing the last good value" : ""}`; return; }
+  // a sent value was sent whatever came back; only an answer needs a run that worked
+  if (run.status >= 400 && it.root === "response") { it.note = `last run failed (${run.status})${had ? ", showing the last good value" : ""}`; return; }
   let v: unknown;
-  try { v = jsonPath({ body: run.body }, it.path); } catch { v = undefined; }
-  if (v === undefined && run.bodyTruncated) { it.note = had ? "response too large to read, showing the last good value" : "response too large to read"; return; }
+  try { v = jsonPath(it.root === "request" ? run.input : { body: run.body }, it.path); } catch { v = undefined; }
+  if (v === "[redacted]") { it.note = "hidden in the last run"; return; }
+  if (v === undefined && run.bodyTruncated && it.root === "response") { it.note = had ? "response too large to read, showing the last good value" : "response too large to read"; return; }
   if (v === undefined) { it.note = had ? "not in the last run, showing the last good value" : "not in the last run"; return; }
   const k = keep(v);
   it.value = k.value; if (k.truncated) it.truncated = true; else delete it.truncated;

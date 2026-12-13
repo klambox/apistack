@@ -4,12 +4,12 @@ API documentation and testing as plain files, for AI agents and humans working o
 
 - Endpoints, flows and login profiles are YAML files with JSON Schema contracts, one file each, easy to search, read and review in git.
 - A local web UI lets a person manage collections, edit and try endpoints in a JSON editor, and hand work to an agent through an inbox.
-- A Payloads tab keeps the requests of each endpoint: the ones you save and what every run sent, searched by day in a calendar and grouped by date, type or status.
+- A Payloads tab keeps the requests of each endpoint: the ones you save and what every run sent, searched by day in a calendar and grouped by date, type or status. Each has a number (`#42`) you can give your AI, and Save as in API Docs keeps a request without sending it.
 - What an endpoint really returned is kept apart from what it is documented to return. You promote the learned fields into the contract piece by piece.
 - A human approval gate sits between an agent and your API. An agent can request a run; it can never log in or approve its own request, and the tool never hands it a login token or password. What a run sends, and what you save as a payload, is kept as written in your workspace files (`history/`, which is left out of git, and `payloads/`). Passwords typed into a request are in there, and an agent that can read your files can read them, so put no secret in a request that it should not see.
 - Works with any AI tool that can start a local MCP server (for example Cursor, Cline, Continue, Zed), and with any agent that can read files and call the CLI.
 
-Status: early (0.x). Documentation, the run and approval flow, the UI, an MCP server and a read-only CLI are built. Flows as tests, importers and a JMeter export are not built yet.
+Status: 1.0, ready for basic API testing. Documentation, the run and approval flow, saved payloads and history, the UI, an MCP server, a read-only CLI and OpenAPI import are built. Flows as tests and a JMeter export are not built yet.
 
 ## Install and update
 

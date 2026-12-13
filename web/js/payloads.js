@@ -5,23 +5,25 @@
  */
 import { el, api, toast, icon, iconButton, store, accentFold, debounce } from "./dom.js";
 import { openModal, confirmRemove } from "./modal.js";
+import { mayKeep } from "./keep-secret.js";
 import { openMenu } from "./popmenu.js";
 import { createEditor, sweepEditors } from "./editor.js";
 import { attachWatchTools } from "./watch-editor.js";
 import { createRunner, payloadTools, loadDraft, differsFromDraft } from "./runner.js";
 import { methodBadge } from "./sidebar.js";
-import { setPayloadIndex, setPayloadRange, endpointText, searchTerm } from "./payload-index.js";
+import { setPayloadIndex, setPayloadFilter, endpointText, searchTerm } from "./payload-index.js";
 import { S, onView, onTree, reload, setLeaveCheck, endpointOf, collectionOf, colLabel, select, refreshTree, envOf } from "./state.js";
 import { calendar } from "./calendar.js";
-import { filterChips, inRange, pinHit, shortDate as date, usedDays } from "./payload-days.js";
+import { filterChips, numberSought, pinHit, shortDate as date, usedDays } from "./payload-days.js";
 import * as W from "./watch.js";
 import { GROUP_BY, groupChips, sentAt } from "./payload-groups.js";
 import { PAGE, neighbour, pageLimit } from "./payload-chips.js";
 
 const KEYS = ["path_params", "query", "headers", "body"];
-const ui = { split: 1 / 3, keepOpen: false, epOpen: true, plOpen: true, group: "none", view: "compact", ...store.get("payload.ui", {}) };
-const keepUi = () => { store.set("payload.ui", ui); setPayloadRange(ui.range); };
-setPayloadRange(ui.range);
+const ui = { split: 1 / 3, keepOpen: false, epOpen: true, plOpen: true, group: "none", view: "compact", idOnly: true, ...store.get("payload.ui", {}) };
+if (!Array.isArray(ui.types)) ui.types = [];
+const keepUi = () => { store.set("payload.ui", ui); setPayloadFilter(ui.range, ui.types); };
+setPayloadFilter(ui.range, ui.types);
 const picks = store.get("payload.sel", {});
 
 let side = null, host = null;          // the left panel, and the middle of the page while this tab is up
@@ -56,7 +58,7 @@ async function refreshIndex() {
   indexSig = countsNow();
   try {
     const all = await api("/api/ui/payload-index");
-    setPayloadIndex(Object.fromEntries(Object.entries(all).map(([k, chips]) => [k, chips.map((c) => (c.at ? { ...c, name: when(c.at) } : c))])));
+    setPayloadIndex(Object.fromEntries(Object.entries(all).map(([k, chips]) => [k, chips.map((c) => (c.at ? { ...c, name: labelOf({ number: c.number, name: when(c.at) }) } : c))])));
     refreshTree();
   } catch { /* the tree then shows totals and the search matches endpoints only */ }
 }
@@ -76,12 +78,14 @@ async function load() {
   if (keyNow() !== key || !active()) return;   // the person moved on while we waited
   if (P?.key !== key) edit = null;
   P = next;
+  answers.clear();
   draw();
 }
 const loadSoon = () => load().catch((e) => { P = null; host?.replaceChildren(el("div", { class: "empty" }, e.message)); });
 
 let page = { key: "", limit: PAGE };    // how many chips of the list on screen are drawn
 const judged = new Map();               // what the check said about a text, so a redraw does not show a blank line first
+const answers = new Map();              // the kept responses already fetched; emptied whenever the list is read again
 const clock = (d) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 function when(at) {
   const d = new Date(at);
@@ -93,12 +97,17 @@ const tone = (run) => (!run ? "" : run.status === 0 || run.status >= 500 ? "bad"
 const answer = (run) => (run.status ? `answered ${run.status}` : "got no answer");
 const by = (run) => (run.actor === "agent" ? "agent" : "you");
 const lastUse = (it) => [it.last_run?.at, it.updated_at].filter(Boolean).sort().pop() ?? "";
-const titleOf = (it) => (it.kind === "history" ? `History ${when(it.last_run.at)}` : it.name);
+const labelOf = (p) => (p.number ? `#${p.number}${p.name ? ` ${p.name}` : ""}` : p.name || p.id);
+const KIND_WORD = { saved: "User defined", history: "History", example: "Example" };
+const kindIcon = (it) => (it.example ? "seal" : { example: "seal", history: "clock", saved: "person", execute: "play" }[it.kind]);
+/** The words beside the number: the typed name, or the file example's. History and an unnamed payload have none. */
+const nameOf = (it) => (it.kind === "saved" ? it.given ?? "" : it.kind === "example" && it.name !== "Example" ? it.name : "");
 const statusChip = (it) => (it.last_run ? el("span", { class: "chip pl-st " + tone(it.last_run) }, String(it.last_run.status || "no answer")) : el("span", { class: "chip" }, "never run"));
 const about = (it) => {
-  if (it.kind === "example") return "in the endpoint file · change it in API Docs, or clone it here";
-  if (it.last_run) return `${full(it.last_run.at)} · ${it.last_run.env} · ${by(it.last_run)}`;
-  return `saved ${date(new Date(it.updated_at))}${it.saved_by === "ai" ? " by your AI" : ""}`;
+  if (it.kind === "example") return `in the endpoint file · ${it.superseded ? "not used: a saved payload is the example" : "not moved to payloads by itself"}`;
+  const mark = it.example ? "the example · " : "";
+  if (it.last_run) return `${mark}${full(it.last_run.at)} · ${it.last_run.env} · ${by(it.last_run)}`;
+  return `${mark}saved ${date(new Date(it.updated_at))}${it.saved_by === "ai" ? " by your AI" : ""}`;
 };
 /** The newest runs, one per line: when, what came back, where, who. */
 function runList(it) {
@@ -117,14 +126,27 @@ function items() {
   const used = [], examples = [];
   for (const s of P.sources) {
     const own = { collection: P.collection, endpoint: s.id, method: s.method, path: s.path };
-    for (const p of s.payloads) used.push({ ...p, ...own, id: `${s.id}/${p.id}`, pid: p.id, kind: "saved", content: `${s.id}/${p.entry}` });
-    for (const h of s.history) used.push({ ...h, ...own, id: `${s.id}/history:${h.id}`, entry: h.id, kind: "history", content: `${s.id}/${h.id}`, name: when(h.last_run.at) });
-    s.examples.forEach((request, i) => examples.push({ ...own, id: `${s.id}/example:${i}`, kind: "example", name: s.examples.length > 1 ? `Example ${i + 1}` : "Example", request, uses: [] }));
+    // `name` is what every list and dialog calls it, number first; `given` is what the person typed, if anything.
+    for (const p of s.payloads) used.push({ ...p, ...own, id: `${s.id}/${p.id}`, pid: p.id, kind: "saved", content: `${s.id}/${p.entry}`, given: p.name ?? "", name: labelOf(p) });
+    for (const h of s.history) used.push({ ...h, ...own, id: `${s.id}/history:${h.id}`, entry: h.id, kind: "history", content: `${s.id}/${h.id}`, name: labelOf({ number: h.number, name: when(h.last_run.at) }) });
+    const superseded = s.payloads.some((p) => p.example);
+    s.examples.forEach((request, i) => examples.push({ ...own, superseded, id: `${s.id}/example:${i}`, kind: "example", name: s.examples.length > 1 ? `Example ${i + 1}` : "Example", request, uses: [] }));
   }
   return [...used.sort((a, b) => lastUse(b).localeCompare(lastUse(a))), ...examples];
 }
-const picked = () => { const list = inRange(items(), ui.range); return list.find((x) => x.id === picks[P?.key]) ?? list[0]; };
+const picked = () => { const list = filterChips(items(), { range: ui.range, types: ui.types }); return list.find((x) => x.id === picks[P?.key]) ?? list[0]; };
 const pick = (id) => { picks[P.key] = id; store.set("payload.sel", picks); };
+
+/** Goes to a payload from elsewhere (the change log): it becomes the picked one of its endpoint, then the tab opens there. */
+export async function showPayload(collection, endpoint, id) {
+  if (!(await document.querySelector("nav.tabs").go("payloads"))) return;
+  const key = `${collection}/${endpoint}`, before = picks[key];
+  if (ui.range || ui.types.length) { ui.range = null; ui.types = []; keepUi(); refreshTree(); }   // what is filtered out could not be shown
+  picks[key] = `${endpoint}/${id}`;   // before select(), which draws the page
+  await select(collection, endpoint);
+  if (S.sel?.collection !== collection || S.sel.endpoint !== endpoint) picks[key] = before;   // the person chose to stay
+  store.set("payload.sel", picks);
+}
 
 // ---------- pinned watches ----------
 /** The pinned watches as pinHit wants them, in the order the Watch panel lists them. */
@@ -141,14 +163,14 @@ const askDiscard = () => new Promise((resolve) => {
   const answer_ = (go) => { answered = true; resolve(go); };
   openModal({
     title: "Leave these changes?",
-    body: el("p", {}, `"${edit.name || "New payload"}" has changes that are not saved. Saved payloads and history are not touched.`),
+    body: el("p", {}, `"${labelOf({ number: edit.number, name: edit.name || (edit.number ? "" : "New payload") })}" has changes that are not saved. Saved payloads and history are not touched.`),
     onClose: () => { if (!answered) resolve(false); },
     actions: ({ close }) => [
       el("button", { type: "button", class: "safe", onclick: close }, "Keep editing"),
-      el("button", { type: "button", disabled: p.error ? true : null, title: p.error ?? "", onclick: () => {
+      el("button", { type: "button", disabled: p.error ? true : null, title: p.error ?? "", onclick: async () => {
         answered = true; close();
-        askName(edit.name ? `${edit.name} copy` : "", async (name) => { await send({ request: p.value, note: edit.note, tags: edit.tags, name }); resolve(true); }, () => resolve(false));
-      } }, "Save as new…"),
+        resolve(await saveNew(p.value, copyName()));
+      } }, "Save as new"),
       el("button", { type: "button", class: "danger", onclick: () => { edit = null; setLeaveCheck(null); answer_(true); close(); } }, "Discard changes"),
     ],
   });
@@ -162,7 +184,8 @@ async function leaveThen(then) {
 function startEditing(from) {
   const text = JSON.stringify(from.request, null, 2);
   const { collection, endpoint, method, path } = from;
-  edit = { owner: { collection, endpoint, method, path }, id: from.pid, hash: from.hash, name: from.name, was: from.name, note: from.note, tags: from.tags, text, original: from.pid ? text : "", source: from.source };
+  const given = from.given ?? from.name ?? "";
+  edit = { owner: { collection, endpoint, method, path }, id: from.pid, number: from.number, hash: from.hash, name: given, was: given, note: from.note, tags: from.tags, text, original: from.pid ? text : "", source: from.source };
   setLeaveCheck({ dirty, ask: askDiscard });
   draw();
   editor?.focus?.();
@@ -181,39 +204,25 @@ const parsed = (text) => {
 async function send(body) {
   const { collection, endpoint } = edit.owner;
   const r = await api("/api/ui/payload/save", { collection, endpoint, ...body });
-  stopEditing(); ui.range = null; keepUi(); refreshTree(); pick(`${endpoint}/${r.id}`);   // a payload just saved has not run: a date range would hide it
+  stopEditing(); ui.range = null; ui.types = []; keepUi(); refreshTree(); pick(`${endpoint}/${r.id}`);   // a payload just saved could be filtered out
   await reload({ force: true }); await refreshIndex(); await load();
-  toast("Payload saved", "ok");
+  toast(`Saved as #${r.number}`, "ok");
 }
 
-function askName(initial, then, onCancel) {
-  let saved = false;
-  const name = el("input", { value: initial, placeholder: "e.g. Name only", autocomplete: "off", "aria-label": "Name" });
-  const err = el("div", { class: "chip fail hidden", style: "height:auto;white-space:normal;border-radius:6px" });
-  const save = async (close) => {
-    if (!name.value.trim()) return name.focus();
-    try { await then(name.value.trim()); saved = true; close(); } catch (e) { err.textContent = e.message; err.classList.remove("hidden"); }
-  };
-  openModal({
-    title: "Save payload",
-    onClose: () => { if (!saved) onCancel?.(); },
-    body: [el("label", { class: "field" }, el("span", {}, "Name"), name),
-      el("p", { class: "hint" }, "Saved exactly as written, in your workspace files. Your AI can read them, passwords included."), err],
-    actions: ({ close }) => [el("button", { type: "button", onclick: close }, "Cancel"), el("button", { type: "button", class: "primary", onclick: () => save(close) }, "Save")],
-  });
+const copyName = () => (edit.id ? (edit.name.trim() && edit.name !== edit.was ? edit.name.trim() : edit.was ? `${edit.was} copy` : "") : edit.name.trim());
+/** A new payload needs no name: it is known by the number it gets. */
+async function saveNew(request, name) {
+  if (!(await mayKeep(request))) return false;
+  try { await send({ request, note: edit.note, tags: edit.tags, name }); return true; } catch (e) { toast(e.message, "fail"); return false; }
 }
 
 async function save(asNew = false) {
   if (!edit) return;
   const p = parsed(edit.text);
   if (p.error) return toast(p.error, "fail");
-  const rest = { request: p.value, note: edit.note, tags: edit.tags };
-  if (!edit.id || asNew) {
-    const initial = edit.id ? `${edit.name} copy` : edit.name;
-    return askName(initial, (name) => send({ ...rest, name }));
-  }
+  if (!edit.id || asNew) return saveNew(p.value, copyName());
   if (!dirty()) return;
-  try { await send({ ...rest, id: edit.id, base_hash: edit.hash, name: edit.name.trim() || edit.was }); } catch (e) { toast(e.message, "fail"); }
+  try { await send({ request: p.value, note: edit.note, tags: edit.tags, id: edit.id, base_hash: edit.hash, name: edit.name.trim() }); } catch (e) { toast(e.message, "fail"); }
 }
 
 const newPayload = () => leaveThen(() => {
@@ -224,8 +233,89 @@ const newPayload = () => leaveThen(() => {
 // A history entry has no name of its own, so its copy starts as a new payload.
 const clone = (it) => leaveThen(() => {
   const own = { collection: it.collection, endpoint: it.endpoint, method: it.method, path: it.path, request: it.request };
-  startEditing(it.kind === "history" ? { ...own, name: "" } : { ...own, name: `${it.name} copy`, note: it.note, tags: it.tags, source: it.id });
+  startEditing(it.kind === "saved" ? { ...own, name: it.given ? `${it.given} copy` : "", note: it.note, tags: it.tags, source: it.id } : { ...own, name: "" });
 });
+
+// ---------- which kinds are shown ----------
+const KINDS = [["example", "Example"], ["saved", "User defined"], ["history", "History"], ["execute", "Executed"]];
+const filterBar = el("div", { class: "pl-filter pl-only", role: "group", "aria-label": "Show only these kinds of payload" });
+/** Toggles: any number at once, none means all. Executed has nothing to show until flows send payloads. */
+function drawFilter() {
+  filterBar.replaceChildren(...KINDS.map(([kind, label]) => {
+    const on = ui.types.includes(kind), soon = kind === "execute";
+    return el("button", { type: "button", "data-kind": kind, "aria-pressed": String(on), disabled: soon ? true : null,
+      title: soon ? "Payloads sent by flows will show here. There are no flow runs yet." : on ? `Stop filtering by ${label}` : `Show only ${label}`,
+      onclick: () => leaveThen(() => {
+        ui.types = on ? ui.types.filter((k) => k !== kind) : [...ui.types, kind];
+        keepUi(); refreshTree(); draw(); filterBar.querySelector(`[data-kind="${kind}"]`)?.focus({ preventScroll: true });
+      }) }, label);
+  }));
+}
+/** A chip that just changed kind would drop out of the list: show everything instead. */
+function unhide(kind) {
+  if (!ui.types.length || ui.types.includes(kind)) return;
+  ui.types = []; keepUi(); refreshTree(); drawFilter();
+}
+
+// ---------- the example ----------
+async function afterExample(message) {
+  await reload({ force: true }); await refreshIndex(); await load();
+  toast(message, "ok");
+}
+async function markExample(it, on) {
+  try {
+    await api("/api/ui/payload/example", { collection: it.collection, endpoint: it.endpoint, id: it.pid, on });
+    unhide(on ? "example" : "saved");
+    await afterExample(on ? "Set as the example" : "No longer the example");
+  } catch (e) { toast(e.message, "fail"); }
+}
+/** A history entry has no file to mark, so it is saved as a payload first. */
+async function exampleFromHistory(it) {
+  const { collection, endpoint, request } = it;
+  if (!(await mayKeep(request))) return;
+  try {
+    const r = await api("/api/ui/payload/save", { collection, endpoint, request });
+    await api("/api/ui/payload/example", { collection, endpoint, id: r.id });
+    picks[P.key] = `${endpoint}/${r.id}`; store.set("payload.sel", picks);
+    unhide("example");
+    await afterExample(`Saved as #${r.number}, the example`);
+  } catch (e) { toast(e.message, "fail"); }
+}
+
+async function renumber(it) {
+  try {
+    const r = await api("/api/ui/payload/renumber", { collection: it.collection, endpoint: it.endpoint, id: it.pid });
+    await reload({ force: true }); await refreshIndex(); await load();
+    toast(`Now #${r.number}`, "ok");
+  } catch (e) { toast(e.message, "fail"); }
+}
+
+/** Moving rewrites endpoint files, so the dialog counts first and says what stays. */
+async function moveExamples(it) {
+  const at = { collection: it.collection, endpoint: it.endpoint };
+  let here, all;
+  try { [here, all] = await Promise.all([api("/api/ui/examples/move", { ...at, dry_run: true }), api("/api/ui/examples/move", { dry_run: true })]); }
+  catch (e) { return toast(e.message, "fail"); }
+  const run = async (scope, close) => {
+    close();
+    try {
+      const r = await api("/api/ui/examples/move", scope);
+      await afterExample(`Moved ${r.examples} example${r.examples === 1 ? "" : "s"}${r.skipped.length ? `, ${r.skipped.length} endpoint${r.skipped.length === 1 ? "" : "s"} left as before` : ""}`);
+    } catch (e) { toast(e.message, "fail"); }
+  };
+  const stay = all.skipped.slice(0, 4).map((s) => el("div", { class: "hint" }, `${s.collection}/${s.endpoint}: ${s.reason}`));
+  openModal({
+    title: "Move examples to payloads?",
+    body: [el("p", {}, "Examples written in endpoint files become saved payloads, where you can edit them, and are taken out of the files. The docs and your AI still show the example."),
+      el("p", { class: "hint" }, "Login endpoints keep theirs, and example values inside schemas are not touched. An older apistack no longer shows a moved example and reports the payload as invalid: update every machine that uses the workspace."),
+      ...(stay.length ? [el("p", { class: "hint" }, `${all.skipped.length} endpoint${all.skipped.length === 1 ? "" : "s"} cannot be moved and stay as ${all.skipped.length === 1 ? "it is" : "they are"}:`), ...stay] : [])],
+    actions: ({ close }) => [
+      el("button", { type: "button", onclick: close }, "Cancel"),
+      all.endpoints > here.endpoints ? el("button", { type: "button", onclick: () => run({}, close) }, `Move all (${all.endpoints} endpoints)`) : null,
+      el("button", { type: "button", class: "primary", disabled: here.endpoints ? null : true, onclick: () => run(at, close) }, "Move this endpoint"),
+    ].filter(Boolean),
+  });
+}
 
 function removeHistory(it) {
   confirmRemove({
@@ -255,13 +345,13 @@ async function openInDocs(it) {
   loadDraft({ collection, endpoint, env: runner.env, request: it.request, form: runner.useForm ?? false });
   if (P.scope) await select(collection, endpoint);
   document.querySelector('nav.tabs [data-tab="docs"]')?.click();
-  toast("Payload loaded", "ok");
+  toast(it.number ? `Loaded #${it.number}` : "Payload loaded", "ok");
 }
 
 function remove(it) {
   confirmRemove({
     title: "Delete payload?", action: "Delete", keep: "Keep it",
-    text: `"${it.name}" is moved to .trash in the workspace and deleted from there after 30 days. The endpoint and its other payloads are not touched.`,
+    text: `"${it.name}" is moved to .trash in the workspace and deleted from there after 30 days. The endpoint and its other payloads are not touched.${it.example ? (P.sources.find((s) => s.id === it.endpoint)?.examples.length ? " It is the example: the one in the endpoint file is used again." : " It is the example: the endpoint will have none until you set another.") : ""}`,
     run: async () => {
       try {
         await api("/api/ui/payload/delete", { collection: it.collection, endpoint: it.endpoint, id: it.pid });
@@ -273,15 +363,17 @@ function remove(it) {
 }
 
 // ---------- the preview of a chip: the card a click would open, laid over the one on the page ----------
-let peek = null, peekCode = null, peekWait = 0;
-function hidePeek() { clearTimeout(peekWait); peekCode?.destroy(); peek?.remove(); document.querySelector(".pl-arrow")?.remove(); peek = peekCode = null; }
+let peek = null, peekCode = null, peekRes = null, peekWait = 0;
+function hidePeek() {
+  clearTimeout(peekWait); peekCode?.destroy(); peekRes?.destroy(); peek?.remove(); peekRes?.card.remove(); document.querySelector(".pl-arrow")?.remove(); peek = peekCode = peekRes = null;
+}
 function showPeek(it, chip) {
   hidePeek();
   const card = host?.querySelector(".pl-view");
   // The selected chip is on the page already. In the narrow drawer the page is covered.
   if (!card || chip.getAttribute("aria-pressed") === "true" || getComputedStyle(side).position === "fixed") return;
   const r = card.getBoundingClientRect(), c = chip.getBoundingClientRect();
-  const line = el("div", { class: "row pl-vhead" }), holder = el("div", { class: "pl-editor" });
+  const line = el("div", { class: "pl-vhead" }), holder = el("div", { class: "pl-editor" });
   const actions = el("span", { class: "row pl-acts ep-actions" });
   viewHead(line, actions, it);
   peek = el("section", { class: "pl-card pl-view pl-peek", "aria-hidden": "true", inert: "" }, line, holder, runList(it));
@@ -292,9 +384,22 @@ function showPeek(it, chip) {
   codeFor(it).judge(peekCode, false);
   const hit = pinHit(peekCode.value, pins());
   if (hit) peekCode.markLine(hit.line);
-  Object.assign(arrow.style, { left: `${r.left - 9}px`, top: `${Math.max(r.top + 12, Math.min(r.bottom - 12, c.top + c.height / 2)) - 9}px` });
+  // the answer under it is laid over too, or it would still be the selected chip's
+  const under = host.querySelector(".pl-res")?.getBoundingClientRect();
+  if (under) {
+    peekRes = responseCard(it, { peeking: true });
+    peekRes.card.classList.add("pl-peek"); peekRes.card.setAttribute("aria-hidden", "true"); peekRes.card.inert = true;
+    Object.assign(peekRes.card.style, { left: `${under.left}px`, top: `${under.top}px`, width: `${under.width}px`, height: `${under.height}px` });
+    document.body.append(peekRes.card);
+  }
+  // The arrow stays level with its chip, down the answer as well as the request. Below both there is no card for it to belong to.
+  const y = Math.max(host.getBoundingClientRect().top + 12, c.top + c.height / 2);
+  if (y > Math.max(r.bottom, under?.bottom ?? 0) - 6) arrow.remove();
+  else Object.assign(arrow.style, { left: `${r.left - 9}px`, top: `${y - 9}px` });
 }
-addEventListener("keydown", (e) => { if (e.key === "Escape") hidePeek(); });
+/** Gone with the pointer. Not part of hidePeek: a card that comes up under the pointer must leave the note beside it. */
+const leaveChips = () => { hidePeek(); hideTip(); };
+addEventListener("keydown", (e) => { if (e.key === "Escape") leaveChips(); });
 
 // ---------- left panel ----------
 let folding = null;   // the fold waiting for the pointer to leave the panel
@@ -307,7 +412,7 @@ function foldEndpoints(mouse) {
   folding = fold;
   side.addEventListener("pointerleave", folding, { once: true });
 }
-let epHead, split, section, flow, count, keepBtn, epName, plHead, groupBtn, viewBtn;
+let epHead, split, section, flow, count, keepBtn, epName, plHead, groupBtn, viewBtn, idBtn;
 function layout() {
   side.style.setProperty("--split", String(ui.split));
   side.dataset.ep = ui.epOpen ? "open" : "closed";
@@ -328,16 +433,19 @@ export function buildPayloadPanel(aside) {
     el("span", { class: "pl-caret" }, icon("chevron")), el("span", {}, "Endpoints"), epName);
   keepBtn = iconButton("keepopen", "Keep the endpoint list open", () => { dropFold(); ui.keepOpen = !ui.keepOpen; if (ui.keepOpen) ui.epOpen = true; keepUi(); layout(); });
   count = el("span", { class: "hint" });
-  flow = el("div", { class: "pl-flow scroll", onscroll: hidePeek, onmouseleave: hidePeek });
+  flow = el("div", { class: "pl-flow scroll", onscroll: leaveChips, onmouseleave: leaveChips });
   plHead = el("button", { type: "button", class: "pl-h", onclick: () => { ui.plOpen = !ui.plOpen; if (!ui.plOpen) ui.epOpen = true; keepUi(); layout(); } },
     el("span", { class: "pl-caret" }, icon("chevron")), el("span", {}, "Payloads"), count);
   groupBtn = iconButton("byNone", "Group payloads", () => openMenu(groupBtn,
     GROUP_BY.map(([id, label, ic]) => ({ label, icon: ic, checked: ui.group === id, run: () => { ui.group = id; keepUi(); drawControls(); drawPanel(); } }))), { "aria-haspopup": "menu", "aria-expanded": "false" });
   viewBtn = iconButton("viewCompact", "View", () => { ui.view = ui.view === "list" ? "compact" : "list"; keepUi(); drawControls(); drawPanel(); });
-  section = el("section", { class: "pl-sec pl-only" }, el("div", { class: "pl-sec-h" }, plHead, groupBtn, viewBtn), flow);
+  idBtn = iconButton("hash", "Show numbers only", () => { ui.idOnly = !ui.idOnly; keepUi(); drawControls(); drawPanel(); });
+  section = el("section", { class: "pl-sec pl-only" }, el("div", { class: "pl-sec-h" }, plHead, idBtn, groupBtn, viewBtn), flow);
   // Which chip ends up alone on a row depends on the width, and on the list being on screen at all.
   new ResizeObserver(() => fitChips()).observe(flow);
   drawControls();
+  drawFilter();
+  side.querySelector(".ws-row").append(filterBar);
   split = el("div", { class: "pl-split pl-only", role: "separator", "aria-orientation": "horizontal", tabindex: "0", title: "Drag to resize, or use the arrow keys",
     "aria-label": "Height of the endpoint list", "aria-valuemin": "15", "aria-valuemax": "75",
     onkeydown: (e) => { const d = e.key === "ArrowUp" ? -0.05 : e.key === "ArrowDown" ? 0.05 : 0; if (!d) return; e.preventDefault(); setSplit(ui.split + d); keepUi(); },
@@ -354,7 +462,9 @@ export function buildPayloadPanel(aside) {
   onTree(() => {
     if (!active()) return;
     if (indexSig !== null && indexSig !== countsNow()) refreshIndex();
+    const moved = followSearch();
     drawPanel();
+    if (moved) drawMain();
     // Someone else (the AI, another window) added or removed a payload: fetch again, unless that would replace text being edited.
     if (P && !edit && countNow() !== items().length) loadSoon();
   });
@@ -364,7 +474,7 @@ export function buildPayloadPanel(aside) {
 function visible(chips) {
   const term = searchTerm();
   const endpointHit = (x) => { const c = collectionOf(x.collection), e = endpointOf(x.collection, x.endpoint); return !!c && !!e && endpointText(c, e).includes(term); };
-  return filterChips(chips, { range: ui.range, term, fold: accentFold, endpointHit });
+  return filterChips(chips, { range: ui.range, types: ui.types, term, fold: accentFold, endpointHit });
 }
 
 /** Each button shows the icon of what is on now; its tooltip says it in words. */
@@ -374,13 +484,17 @@ function drawControls() {
   const show = (btn, name, title) => { btn.replaceChildren(icon(name)); btn.title = title; btn.setAttribute("aria-label", title); };
   show(groupBtn, ic, `Group payloads: ${label}`);
   groupBtn.classList.toggle("on", ui.group !== "none");
+  idBtn.setAttribute("aria-pressed", String(!!ui.idOnly));
+  idBtn.classList.toggle("on", !!ui.idOnly);
+  idBtn.title = ui.idOnly ? "Showing numbers only. Click for details" : "Showing details. Click to show numbers only";
+  idBtn.setAttribute("aria-label", "Show numbers only");
   show(viewBtn, list ? "viewList" : "viewCompact", list ? "View: one payload a row. Click for compact" : "View: compact. Click for one payload a row");
   flow.dataset.view = list ? "list" : "compact";
 }
 
 /** In the compact view a row is stretched to both edges, except a chip left alone on it. The last one is at least as wide as the row above starts. */
 function fitChips() {
-  if (!flow) return;
+  if (!flow || (ui.idOnly && ui.view !== "list")) return;   // numbers only sit in equal columns: the style sheet does it
   for (const box of flow.querySelectorAll(".pl-group")) {
     const all = [...box.children];
     for (const c of all) { c.classList.remove("lone"); c.style.minWidth = ""; }
@@ -395,32 +509,61 @@ function fitChips() {
   }
 }
 
-/** The text of one chip. Under a header naming a single day, a time needs no date; a list row also says when and what came back. */
+/**
+ * The text of one chip: the number alone when the person chose that, otherwise the details without it (the name, or when it was
+ * sent; the number is in the head and in the tooltip). Under a header naming a single day, a time needs no date.
+ */
 function chipText(it, oneDay) {
   const at = sentAt(it);
   const time = at ? (oneDay ? clock(new Date(at)) : when(at)) : "";   // today needs no date, wherever the chip sits
-  const name = it.kind === "history" && time ? time : it.name;
-  if (ui.view !== "list") return [el("span", { class: "ell" }, name)];
+  const words = it.kind === "history" ? time : it.kind === "example" ? it.name : nameOf(it);
+  const only = ui.idOnly ? (it.number ? `#${it.number}` : "#—") : "";   // the dash of the head, not a name cut to two letters
+  if (ui.view !== "list") return [el("span", { class: "ell" }, only || words || (it.example ? "Example" : "") || time || `saved ${date(new Date(it.updated_at))}`)];
   const note = it.kind === "history" || it.kind === "example" ? "" : time || "never run";
-  return [el("span", { class: "ell pl-nm" }, name), el("span", { class: "pl-when" }, note), el("span", { class: "pl-code" }, it.last_run ? String(it.last_run.status || "–") : "–")];
+  return [el("span", { class: "ell pl-nm" + (only || words ? "" : " none") }, only || words || "No name"), el("span", { class: "pl-when" }, note), el("span", { class: "pl-code" }, it.last_run ? String(it.last_run.status || "–") : "–")];
+}
+
+// ---------- the note that follows the pointer over a chip ----------
+let tip = null;
+function hideTip() { tip?.remove(); tip = null; }
+/** What the chip has no room for, in words. The card laid over the page shows the request itself. */
+function tipLines(it) {
+  const run = it.last_run;
+  return [
+    el("strong", {}, [it.number ? `#${it.number}` : "No number", it.example && it.kind === "saved" ? "Example · User defined" : KIND_WORD[it.kind]].join(" · ")),
+    nameOf(it) ? el("div", {}, nameOf(it)) : null,
+    el("div", { class: "tip-desc" }, run ? [String(run.status || "no answer"), full(run.at), run.env, by(run)].join(" · ") : it.kind === "example" ? "in the endpoint file" : `never run · saved ${date(new Date(it.updated_at))}`),
+    (it.uses?.length ?? 0) > 1 ? el("div", { class: "tip-desc" }, `${it.uses.length} runs`) : null,
+    P.scope ? el("div", { class: "tip-desc mono" }, it.endpoint) : null,
+  ].filter(Boolean);
+}
+function moveTip(it, ev) {
+  if (!matchMedia("(hover:hover)").matches) return;
+  if (!tip) { tip = el("div", { class: "tip tip-sm pl-tip", "aria-hidden": "true" }, ...tipLines(it)); document.body.append(tip); }
+  // beside the pointer, on the other side of it where the window ends
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = `${Math.max(8, ev.clientX + 14 + w > innerWidth - 8 ? ev.clientX - w - 14 : ev.clientX + 14)}px`;
+  tip.style.top = `${Math.max(8, ev.clientY + 16 + h > innerHeight - 8 ? ev.clientY - h - 12 : ev.clientY + 16)}px`;
 }
 
 /** `selected` is passed in: working it out reads the whole list, which must not happen once per chip. */
 function chip(it, oneDay, selected) {
   const b = el("button", { type: "button", class: `pl-chip ${it.kind} ${tone(it.last_run)}`, "data-id": it.id, "aria-label": `${it.kind} ${it.name}${it.last_run ? `, ${answer(it.last_run)}` : ""}`, "aria-pressed": String(selected === it.id),
     onmouseenter: () => { if (matchMedia("(hover:hover)").matches) peekWait = setTimeout(() => showPeek(it, b), peek ? 0 : 150); },
-    onmouseleave: () => clearTimeout(peekWait),
+    onmousemove: (ev) => moveTip(it, ev),
+    onmouseleave: () => { clearTimeout(peekWait); hideTip(); },
     onfocus: () => { if (b.matches(":focus-visible")) showPeek(it, b); }, onblur: hidePeek,
-    onclick: (ev) => { hidePeek(); const mouse = ev.detail > 0 && matchMedia("(hover:hover)").matches; leaveThen(() => {
+    onclick: (ev) => { leaveChips(); const mouse = ev.detail > 0 && matchMedia("(hover:hover)").matches; leaveThen(() => {
       pick(it.id); draw(); side.classList.remove("open");
       if (!ui.keepOpen) foldEndpoints(mouse);
-    }); } }, icon({ example: "seal", history: "clock", saved: "person", execute: "play" }[it.kind]), ...chipText(it, oneDay));
+    }); } }, icon(kindIcon(it)), ...chipText(it, oneDay));
   return b;
 }
 
 function drawPanel() {
   if (!active()) return;
-  hidePeek();
+  leaveChips();
+  drawFilter();
   const s = scope(), e = !s && S.sel && endpointOf(S.sel.collection, S.sel.endpoint);
   epName.replaceChildren(...(s ? [s.folder || colLabel(collectionOf(s.collection))] : e ? [methodBadge(e.method), " ", e.id] : []));
   if (!P || P.key !== keyNow()) { count.textContent = ""; flow.replaceChildren(el("div", { class: "hint" }, keyNow() ? "Loading…" : "Select an endpoint.")); return; }
@@ -449,6 +592,9 @@ function drawPanel() {
   });
   // "New payload" leads the list; above the headers when there are some.
   if (add) { if (headed || !boxes.length) boxes.unshift(el("div", { class: "pl-group" }, add)); else boxes[0].prepend(add); }
+  // as wide as the longest number with its icon, so every row has the same columns
+  flow.dataset.ids = ui.idOnly ? "only" : "";
+  flow.style.setProperty("--id-w", `${String(Math.max(0, ...every.map((x) => x.number ?? 0))).length + 1}ch`);
   flow.replaceChildren(...boxes, ...(more ? [more] : []),
     ...(shown.length ? [] : [el("div", { class: "hint pl-none" }, P.login ? "A login endpoint has no payloads." : any ? "Nothing matches the filters." : P.scope ? "No payloads under here yet." : "Run this endpoint in API Docs, or save a payload there.")]));
   fitChips();
@@ -515,7 +661,7 @@ function drawMain() {
   body.append(calendarFor(it), view);
   if (!edit && !it) return view.append(el("div", { class: "empty" }, items().length ? "Nothing matches the filters." : P.scope ? "No payloads under here yet." : "Add a payload with +, or run this endpoint in API Docs."));
 
-  const line = el("div", { class: "row pl-vhead" });
+  const line = el("div", { class: "pl-vhead" });
   const holder = el("div", { class: "pl-editor" });
   // Whose endpoint the text belongs to: in a collection or folder view that is not the one the page is on.
   const owner = edit ? edit.owner : it;
@@ -523,6 +669,7 @@ function drawMain() {
   const shownNow = edit ? items().find((x) => x.kind === "saved" && x.id === `${edit.owner.endpoint}/${edit.id}`) : it;
   view.append(line, holder);
   if (shownNow) { const runs = runList(shownNow); if (runs) view.append(runs); }
+  body.append(responseCard(shownNow).card);   // there for every chip, so picking another one never moves the page
   let sync = () => {};
   const code = codeFor(owner);
   let mine = null;
@@ -530,11 +677,13 @@ function drawMain() {
   const judgeSoon = debounce(judge, 350);
 
   if (edit) {
-    const name = edit.id ? el("input", { class: "pl-name", value: edit.name, "aria-label": "Name", oninput: (e) => { edit.name = e.target.value; sync(); } }) : el("b", {}, edit.source ? edit.name : "New payload");
-    line.append(...[name, P.scope ? el("span", { class: "hint mono" }, edit.owner.endpoint) : null, shownNow ? statusChip(shownNow) : null, el("span", { class: "hint ell" }, shownNow ? about(shownNow) : "not saved yet"), el("span", { class: "chip warn" }, "editing"), el("span", { class: "grow" }), actions].filter(Boolean));
+    const name = el("input", { class: "pl-name", value: edit.name, placeholder: "Name (optional)", maxlength: "120", "aria-label": "Name, optional", oninput: (e) => { edit.name = e.target.value; sync(); } });
+    line.append(...headOf(
+      [idSlot(edit.number, "draft"), kindTag("saved", !!shownNow?.example), name, el("span", { class: "grow" }), actions],
+      [shownNow ? statusChip(shownNow) : null, el("span", { class: "hint ell" }, shownNow ? about(shownNow) : "not saved yet"), scopeTag(edit.owner.endpoint), el("span", { class: "grow" }), el("span", { class: "chip warn" }, "editing")]));
     const main = el("button", { type: "button", class: "primary commit pl-commit", onclick: () => save() }, "Save");
     const more = edit.id ? el("button", { type: "button", class: "primary pl-more", title: "More ways to save", "aria-label": "More ways to save", "aria-haspopup": "menu", "aria-expanded": "false",
-      onclick: () => openMenu(more, [{ label: "Save", run: () => save() }, { label: "Save as new…", run: () => save(true) }]) }, icon("chevron")) : null;
+      onclick: () => openMenu(more, [{ label: "Save", run: () => save() }, { label: "Save as new", run: () => save(true) }]) }, icon("chevron")) : null;
     actions.append(saveSlot(main, more ?? ""), iconButton("x", "Cancel editing", () => { stopEditing(); draw(); }));
     sync = () => {
       const p = parsed(edit.text);
@@ -557,10 +706,11 @@ function drawMain() {
     doc: edit ? edit.text : JSON.stringify(it.request, null, 2), readOnly: !edit, actions: actions_, status: (!edit && judged.get(textKey(it))?.text) || "Valid JSON.",
     onChange: (v) => { if (edit) { edit.text = v; sync(); } },
   });
-  // Only an editor being typed in takes a watched value: the Watch panel's Use must never change a payload that is just being read.
+  // A value can be watched whether the payload is being read or typed. Suggestions and Use are for typing only: the Watch panel
+  // must never change a payload that is just being read.
+  const at = { collection: owner.collection, endpoint: owner.endpoint, env: env?.id };
+  attachWatchTools(mine, { root: "request", ...at, suggest: !!edit });
   if (edit) {
-    const at = { collection: owner.collection, endpoint: owner.endpoint, env: env?.id };
-    attachWatchTools(mine, { root: "request", ...at, suggest: true });
     mine.onCleanup(W.setTarget({ ...at, editor: mine, typeOf: (path) => code.runner?.typeOf(path) }));
   }
   holder.addEventListener("keydown", (e) => { if (edit && (e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
@@ -569,6 +719,34 @@ function drawMain() {
   pinsDrawn = pinKey();
   if (!edit) { const hit = pinHit(editor.value, pins()); if (hit) editor.markLine(hit.line); }   // never while typing
   body.scrollTop = scrolled;
+}
+
+/** What the latest run of this request answered. Fetched when the payload is opened; the box keeps its height while it comes. */
+function responseCard(it, { peeking = false } = {}) {
+  let shown = null;
+  const head = el("button", { type: "button", class: "pl-h", "aria-expanded": String(ui.resOpen !== false), onclick: () => { ui.resOpen = ui.resOpen === false; keepUi(); draw(); } }, el("span", { class: "pl-caret" }, icon("chevron")), el("span", {}, "Response"));
+  const about = el("span", { class: "row pl-res-about" });
+  const holder = el("div", { class: "pl-editor pl-res-body" });
+  const card = el("section", { class: "pl-card pl-res" }, el("div", { class: "row pl-res-head" }, head, about), ...(ui.resOpen === false ? [] : [holder]));
+  const out = { card, destroy: () => shown?.destroy() };
+  const say = (text) => holder.replaceChildren(el("div", { class: "empty" }, text));
+  if (ui.resOpen === false) return out;
+  if (!it?.entry || !it.last_run) { say(it?.kind === "example" ? "An example has no response of its own." : "No response yet. Run it in API Docs to get one."); return out; }
+  const key = `${it.collection}/${it.endpoint}/${it.entry}`;
+  const show = (r) => {
+    if (!r) return say("No response kept for this request. Run it in API Docs to keep one.");
+    about.replaceChildren(el("span", { class: "chip pl-st " + tone(r) }, String(r.status)), el("span", { class: "hint ell" }, `${full(r.at)} · ${r.env} · ${r.ms} ms · latest run`));
+    const json = r.body !== null && typeof r.body === "object" && !r.truncated && !r.file;
+    const ed = shown = createEditor(holder, { doc: r.file ? "" : typeof r.body === "string" ? r.body : JSON.stringify(r.body ?? null, null, 2), readOnly: true, json: r.file ? false : "auto",
+      status: r.file ? `A file (${r.file.content_type}, ${r.file.size} bytes). Its content is not kept.` : r.truncated ? "Cut off: only the start of a long response is kept." : "Sensitive values are masked." });
+    if (json && !peeking) attachWatchTools(ed, { root: "response", collection: it.collection, endpoint: it.endpoint, env: r.env });
+  };
+  if (peeking) { if (answers.has(key)) queueMicrotask(() => { if (holder.isConnected) show(answers.get(key)); }); else say("Click to load the response."); return out; }   // hovering fetches nothing
+  if (answers.has(key)) queueMicrotask(() => { if (holder.isConnected) show(answers.get(key)); });
+  else api(`/api/ui/history/response?collection=${encodeURIComponent(it.collection)}&endpoint=${encodeURIComponent(it.endpoint)}&id=${it.entry}`)
+    .then((d) => { answers.set(key, d.response); if (holder.isConnected) show(d.response); })
+    .catch((e) => { if (holder.isConnected) say(e.message); });
+  return out;
 }
 
 const textKey = (it) => `${it.collection}/${it.endpoint}\n${JSON.stringify(it.request)}`;
@@ -595,15 +773,45 @@ function codeFor(owner) {
   return code;
 }
 
-/** The title line of a payload that is being read, with its actions. */
+/**
+ * The number's own place, the same for every kind of payload and in the same spot while reading and while editing. A click copies it,
+ * to hand to the AI or to paste in the search box.
+ */
+function idSlot(number, kind) {
+  if (!number) {
+    const why = { draft: "Gets its number when it is saved", example: "This example stayed in the endpoint file, so it has no number. Move to payloads says why, or moves it.", history: "Not numbered yet. It gets a number the next time the list is read." }[kind];
+    return el("span", { class: "pl-id none", title: why }, kind === "draft" ? "new" : "#—");
+  }
+  const tag = `#${number}`;
+  return el("button", { type: "button", class: "pl-id", title: `Copy ${tag}`, "aria-label": `Copy ${tag}`, onclick: async () => {
+    try { await navigator.clipboard.writeText(tag); toast(`Copied ${tag}`, "ok"); return; } catch { /* fall back below */ }
+    // Some embedded windows refuse the clipboard API but still allow the older copy command.
+    const t = el("textarea", { style: "position:fixed;opacity:0" }); t.value = tag; document.body.append(t); t.select();
+    const done = document.execCommand("copy"); t.remove();
+    toast(done ? `Copied ${tag}` : "Copy was blocked in this window.", done ? "ok" : "fail");
+  } }, tag);
+}
+const kindTag = (kind, example) => el("span", { class: "pl-kind" }, icon(example ? "seal" : kindIcon({ kind })), el("span", {}, example && kind === "saved" ? "Example · User defined" : KIND_WORD[kind]));
+/** Two lines for every kind: what it is, then what happened to it. */
+const headOf = (top, sub) => [el("div", { class: "row pl-vtop" }, ...top.filter(Boolean)), el("div", { class: "row pl-vsub" }, ...sub.filter(Boolean))];
+const scopeTag = (endpoint) => (P.scope ? el("span", { class: "hint mono ell" }, endpoint) : null);
+
+/** The head of a payload that is being read. Every kind has the same actions in the same places: what does not apply is off. */
 function viewHead(line, actions, it) {
-  line.append(...[el("b", { class: "ell" }, titleOf(it)), P.scope ? el("span", { class: "hint mono" }, it.endpoint) : null, statusChip(it), el("span", { class: "hint ell" }, about(it)), el("span", { class: "grow" }), actions].filter(Boolean));
-  actions.append(...[
+  line.append(...headOf(
+    [idSlot(it.number, it.kind), kindTag(it.kind, it.example), el("b", { class: "ell pl-title" }, nameOf(it)), el("span", { class: "grow" }), actions],
+    [statusChip(it), el("span", { class: "hint ell" }, about(it)), scopeTag(it.endpoint), el("span", { class: "grow" }),
+      it.duplicate ? el("button", { type: "button", class: "pl-move warn", title: `#${it.number} is also an older payload's number. Give this one a new number.`, onclick: () => renumber(it) }, "Renumber") : null,
+      it.kind === "example" ? el("button", { type: "button", class: "pl-move", onclick: () => moveExamples(it) }, "Move to payloads") : null]));
+  const off = (name, why) => iconButton(name, why, () => {}, { class: "icon", disabled: true });
+  actions.append(
     iconButton("toDocs", "Open in API Docs", () => openInDocs(it)),
-    it.kind === "saved" ? iconButton("edit", "Edit", () => startEditing(it)) : null,
-    iconButton("clone", "Clone", () => clone(it)),
-    it.kind !== "example" ? iconButton("trash", "Delete", () => (it.kind === "saved" ? remove(it) : removeHistory(it)), { class: "icon del" }) : null,
-  ].filter(Boolean));
+    it.kind === "saved" ? iconButton("edit", "Edit", () => startEditing(it)) : off("edit", it.kind === "history" ? "History is what was sent. Clone it to edit a copy" : "Move it to payloads to edit it"),
+    iconButton("clone", it.kind === "history" ? "Clone. Saved unchanged, it keeps its number" : "Clone", () => clone(it)),
+    it.kind === "saved" ? iconButton("seal", it.example ? "This is the example. Click to stop using it as the example" : "Set as example", () => markExample(it, !it.example), { class: "icon", "aria-pressed": String(!!it.example) })
+      : it.kind === "history" ? iconButton("seal", "Set as example", () => exampleFromHistory(it)) : off("seal", "Written in the endpoint file"),
+    it.kind === "example" ? off("trash", "Written in the endpoint file") : iconButton("trash", "Delete", () => (it.kind === "saved" ? remove(it) : removeHistory(it)), { class: "icon del" }),
+  );
 }
 
 /** The calendar above the payload. Choosing days narrows the chips; editing is asked about first, as anything that replaces the text is. */
@@ -621,7 +829,17 @@ function calendarFor(it) {
   });
 }
 
-function draw() { drawPanel(); drawMain(); }
+/** "#3" in the search box goes to that payload, not only narrows the list to it. True when that moved the selection. */
+function followSearch() {
+  const number = numberSought(searchTerm());
+  // Looked for in the list `picked` reads: a payload the chips or the days hide is not selected.
+  const hit = number === null || edit || !P ? null : filterChips(items(), { range: ui.range, types: ui.types }).find((x) => x.number === number);
+  if (!hit || picked()?.id === hit.id) return false;
+  pick(hit.id);
+  return true;
+}
+
+function draw() { followSearch(); drawPanel(); drawMain(); }
 
 // A pin set or moved in the Watch panel changes which line is washed.
 W.onWatches(() => { if (active() && P && !edit && pinKey() !== pinsDrawn) draw(); });

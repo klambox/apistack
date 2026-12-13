@@ -1,5 +1,6 @@
 const SENSITIVE_KEY = /pass(word|wd)?|token|secret|authorization|api[-_]?key|cookie|credential|session/i;
 const MARK = "[redacted]";
+export const isSensitiveKey = (key: string) => SENSITIVE_KEY.test(key);
 
 /** Replaces every known secret value and every sensitive-looking key, in any nesting. */
 export function redactValue(value: unknown, secrets: readonly string[] = []): unknown {

@@ -7,7 +7,7 @@ import { redactText, redactValue } from "../redact.js";
 import { applyCredential, resolveRequest, send, summarize, wireBody, type AuthProfile, type ResolvedRequest, type RunInput, type RunResult } from "../runner.js";
 import type { Endpoint, LoadedWorkspace } from "../types.js";
 import { writeAtomic } from "../atomic.js";
-import { DEFAULT_KEEP_DAYS, ensureGitignore, normalizeRequest, readHistory, recordRun } from "../history.js";
+import { DEFAULT_KEEP_DAYS, dropResponse, ensureGitignore, normalizeRequest, readHistory, recordResponse, recordRun } from "../history.js";
 import { isFormEndpoint } from "./shared.js";
 import { SAFE_ID, MAX_RUNS, maskFormSecrets } from "./shared.js";
 import type { Core } from "./core.js";
@@ -39,10 +39,11 @@ export class Runs {
     const secrets = await this.core.knownSecrets(w, run.collection);
     const id = randomUUID().slice(0, 8);
     const raw = await send(this.core.fetchImpl, req.method, applied.url, applied.headers, wireBody(req)).catch((e: Error) => {
-      this.remember(w, run, ep, 0, actor, approvalId);   // a request that got no answer was still sent
+      const sent = this.remember(w, run, ep, 0, actor, approvalId);   // a request that got no answer was still sent
+      if (sent) this.keeping(run, () => dropResponse(this.core.o.workspaceRoot, run.collection, run.endpoint, sent));
       throw new Error(redactText(`Request failed: ${e.message}`, secrets));
     });
-    this.remember(w, run, ep, raw.status, actor, approvalId);
+    const entry = this.remember(w, run, ep, raw.status, actor, approvalId);
     const result = summarize({ id, at: new Date().toISOString(), actor, approval_id: approvalId, collection: run.collection, endpoint: run.endpoint, env: run.env }, ep, { method: req.method, url: req.url, hadBody: req.body !== undefined || !!req.form }, raw, secrets, responseLimit(w.meta.limits?.response_chars));
     // What was sent, redacted, so "start from the last run" works without keeping a credential anywhere.
     result.input = maskFormSecrets(redactValue(run.input ?? {}, secrets), ep);
@@ -52,6 +53,10 @@ export class Runs {
     if (result.full !== undefined && actor === "human") { this.fulls.set(id, result.full); while (this.fulls.size > 5) this.fulls.delete(this.fulls.keys().next().value as string); }
     const { text: asSent, full: _full, fullBody: _fullBody, ...stored } = result;   // the exact text is for the person who ran it; the stored copy is the agent-readable, redacted one
     writeAtomic(join(this.core.dir("runs"), `${id}.json`), JSON.stringify({ schema_version: 1, ...stored }, null, 2), "utf8");
+    if (entry) this.keeping(run, () => recordResponse(this.core.o.workspaceRoot, run.collection, run.endpoint, entry, {
+      at: stored.at, env: stored.env, status: stored.status, ms: stored.ms, content_type: stored.headers["content-type"], body: stored.body,
+      truncated: stored.truncated, size: stored.size, shown: stored.shown, file: stored.file,
+    }));
     this.pruneRuns();
     try { this.learning.learn(w, run, result.fullBody !== undefined ? { ...result, body: result.fullBody } : result, actor, secrets); } catch (e) { this.core.audit.write({ type: "learn_failed", actor: "system", endpoint: run.endpoint, message: (e as Error).message.slice(0, 200) }); }
     this.core.audit.write({ type: "run_executed", actor, run_id: id, approval_id: approvalId, collection: run.collection, endpoint: run.endpoint, env: run.env, status: result.status, ms: result.ms });
@@ -60,8 +65,12 @@ export class Runs {
   }
 
 
-  /** Keeps what was sent, before anything is masked. Losing history must never fail a run. */
-  private remember(w: LoadedWorkspace, run: RunInput, ep: Endpoint, status: number, actor: "human" | "agent", approvalId?: string) {
+  private keeping(run: RunInput, work: () => void) {
+    try { work(); } catch (e) { this.core.audit.write({ type: "history_failed", actor: "system", endpoint: run.endpoint, message: (e as Error).message.slice(0, 200) }); }
+  }
+
+  /** Keeps what was sent, before anything is masked. Losing history must never fail a run. Returns the entry's id. */
+  private remember(w: LoadedWorkspace, run: RunInput, ep: Endpoint, status: number, actor: "human" | "agent", approvalId?: string): string | undefined {
     if (ep.role === "login") return;   // its request is a password
     try {
       const root = this.core.o.workspaceRoot;
@@ -69,7 +78,7 @@ export class Runs {
       const request = normalizeRequest(run.input, isFormEndpoint(ep));
       // Before the first file exists, so it is never outside .gitignore. Said once: the workspace may be a git repository that predates this.
       if (first && ensureGitignore(root)) this.core.notice("history.started", {}, "apistack now keeps what each run sent under history/, as sent. It was added to .gitignore because it can hold passwords.", undefined, "system");
-      recordRun(root, run.collection, run.endpoint, request, { at: new Date().toISOString(), status, env: run.env, actor, ...(approvalId ? { approval_id: approvalId } : {}) }, w.meta.history?.keep_days ?? DEFAULT_KEEP_DAYS);
+      return recordRun(root, run.collection, run.endpoint, request, { at: new Date().toISOString(), status, env: run.env, actor, ...(approvalId ? { approval_id: approvalId } : {}) }, w.meta.history?.keep_days ?? DEFAULT_KEEP_DAYS);
     } catch (e) { this.core.audit.write({ type: "history_failed", actor: "system", endpoint: run.endpoint, message: (e as Error).message.slice(0, 200) }); }
   }
 

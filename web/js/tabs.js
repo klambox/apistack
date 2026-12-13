@@ -25,8 +25,9 @@ export function buildTabs(tabs = TABS, onSelect = () => {}) {
     const show = (to) => { current = to; store.set("section", to); mark(); nav.querySelector(`[data-tab="${to}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); };
     show(id);
     // Leaving a page with unsaved edits can be refused; the strip then goes back to where the page still is.
-    if (changed) Promise.resolve(onSelect(id)).then((ok) => { if (ok === false) show(before); });
+    return Promise.resolve(changed ? onSelect(id) : true).then((ok) => { if (ok === false) show(before); return ok !== false; });
   }
+  nav.go = select;   // for code that sends the person to another tab: the strip has to follow, and may be refused
   nav.addEventListener("keydown", (e) => {
     const i = buttons.indexOf(document.activeElement), n = buttons.length;
     const to = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : null;

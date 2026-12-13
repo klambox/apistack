@@ -6,7 +6,7 @@ import { heldForEndpoint, onRunsChange } from "./history.js";
 import { layout, childFolders } from "./order.js";
 import { S, onTree, reload, select, setQuery, toggleOpen, envOf, visibleEnvs, collectionOf, colLabel, counterMode, isPinned, togglePin, unpinAll, selectScope } from "./state.js";
 import { counts, countTip } from "./counts.js";
-import { payloadNames, shownCount } from "./payload-index.js";
+import { payloadHit, shownCount } from "./payload-index.js";
 import { statusKind, profileStatus, editCollection, shareRow } from "./auth.js";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
@@ -36,7 +36,7 @@ export function buildSidebar(root, workspaceName) {
     const pl = S.section === "payloads";
     root.classList.toggle("payload-mode", pl);
     search.placeholder = pl ? "Search endpoints and payloads" : "Search endpoints"; search.setAttribute("aria-label", search.placeholder);
-    const match = (e, c) => !q || accentFold(`${c.name} ${c.title ?? ""} ${e.id} ${e.folder ?? ""} ${e.method} ${e.path} ${e.summary ?? ""} ${e.tags.join(" ")}${pl ? " " + payloadNames(c.name, e.id) : ""}`).includes(q);
+    const match = (e, c) => !q || accentFold(`${c.name} ${c.title ?? ""} ${e.id} ${e.folder ?? ""} ${e.method} ${e.path} ${e.summary ?? ""} ${e.tags.join(" ")}`).includes(q) || (pl && payloadHit(c.name, e.id, q));
     const out = [];
     S.cols.forEach((c, idx) => {
       const eps = c.endpoints.filter((e) => match(e, c));

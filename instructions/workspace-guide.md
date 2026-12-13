@@ -185,7 +185,10 @@ A saved payload is one request for one endpoint, kept so it can be used again. U
 - What the person saves is kept exactly as written, so a file may hold a password they typed. Never copy such a value into another file, a report or the chat. `get_payload` shows secret fields as `[redacted]`.
 - Never write a credential into a payload. Credential headers are refused: they come from the auth profile.
 - A login endpoint has no payloads.
-- `history/` holds what each run sent, before anything is masked, so it can hold passwords the person typed. Do not read it, copy from it or quote it: use `get_run_result` (masked) for what a run did. No MCP tool returns it. How long it is kept is `history.keep_days` in `apistack.yaml` (default 90, 0 keeps it). Everything deleted leaves `.trash` after 30 days.
+- Every saved payload has a `number`, unique in the workspace and shown as `#42`; a person refers to it that way (`get_payload` takes `number`). apistack gives it: never write or change it. A file you write without one gets one. `name` is optional. History entries have numbers from the same series, but you are never shown history: if `get_payload` finds no saved payload with a number the person gave you, ask them to save it as a payload (it keeps the number).
+- apistack moves the `examples` of an endpoint file into payloads by itself (each gets a number) and takes them out of the file, when payloads are next read. Do not put them back; read the file again before you edit it. Examples that are not a request, or hold a real-looking password, stay in the file.
+- One saved payload can be the endpoint's example (`example: true`). The person sets it; leave that line as you find it. `get_endpoint` shows it in `examples`, in place of the list in the endpoint file.
+- `history/` holds what each run sent, before anything is masked, so it can hold passwords the person typed (and, masked, the latest response of each). Do not read it, copy from it or quote it: use `get_run_result` (masked) for what a run did. No MCP tool returns it. How long it is kept is `history.keep_days` in `apistack.yaml` (default 90, 0 keeps it). Everything deleted leaves `.trash` after 30 days.
 
 ## Variables
 

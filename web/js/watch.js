@@ -45,13 +45,14 @@ export async function clearAll() {
 export function keyOf(path) { const m = [...path.matchAll(/\.([A-Za-z0-9_-]+)|\['([^']+)'\]/g)].at(-1); return m ? (m[1] ?? m[2]) : null; }
 /** The path as the person reads it, without the root: body.customer.id becomes customer.id, lines[0].sku stays. */
 export const shortPath = (path) => path.replace(/^\$\.(body\.)?/, "").replace(/^\$/, "");
-export const label = (w) => `${w.endpoint} › ${shortPath(w.path)}`;
+export const label = (w) => `${w.endpoint} › ${w.root === "request" ? "sent › " : ""}${shortPath(w.path)}`;
 /** Parent path (collection shown only when two collections would read the same) and the parameter name. */
 export function parts(w) {
   const segs = shortPath(w.path).split(/\.(?![^\[]*\])/);
   const name = segs.pop();
   const dup = items.some((x) => x !== w && x.endpoint === w.endpoint && x.collection !== w.collection);
-  return { parent: [dup ? w.collection : null, w.endpoint, ...segs].filter(Boolean).join(" › ") + " ›", name };
+  // "sent" tells a value you send apart from one that came back under the same name
+  return { parent: [dup ? w.collection : null, w.endpoint, w.root === "request" ? "sent" : null, ...segs].filter(Boolean).join(" › ") + " ›", name };
 }
 export const fmtValue = (v) => (v === undefined ? "" : JSON.stringify(v));
 export const ageOf = (iso) => {

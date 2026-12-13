@@ -12,7 +12,7 @@ document.documentElement.dataset.editorLabels = store.get("editorLabels", false)
 /**
  * A JSON (or plain text) editor with its own tools inside the text area, top right: the actions the caller passes,
  * undo, redo, format and find (find opens in place of the tools and can grow a replace row).
- * `actions`: [{ icon, label, title, run(editor), editOnly }]. `status` is one muted line along the bottom edge.
+ * `actions`: [{ icon, label, title, run(editor, button), editOnly, keepFocus }]. `status` is one muted line along the bottom edge.
  */
 export function createEditor(parent, { doc = "", readOnly = false, json = true, lint, formatCut = false, formatButton = true, onChange, maxHeight, actions = [], status, statusExtra, download, onCursor, onDestroy } = {}) {
   const { EditorView, EditorState, Compartment, basicSetup, json: jsonLang, linter, jsonParseLinter, lintGutter, HighlightStyle, syntaxHighlighting, tags } = CM();
@@ -115,18 +115,21 @@ export function createEditor(parent, { doc = "", readOnly = false, json = true, 
   };
 
   // ---- tools cluster ----
-  const tool = (ic, label, title, run, extra = {}) => el("button", { type: "button", class: "ed-btn" + (extra.editOnly ? " edit-only" : ""), title, "aria-label": title, onclick: () => { run(api); if (!extra.keepFocus) view.focus(); } }, icon(ic), el("span", { class: "ed-lbl" }, label));
+  const tool = (ic, label, title, run, extra = {}) => el("button", { type: "button", class: "ed-btn" + (extra.editOnly ? " edit-only" : ""), title, "aria-label": title, "aria-haspopup": extra.popup ? "menu" : null, "aria-expanded": extra.popup ? "false" : null, onclick: (ev) => { run(api, ev.currentTarget); if (!extra.keepFocus) view.focus(); } }, icon(ic), el("span", { class: "ed-lbl" }, label));
   const undoBtn = tool("undo", "Undo", `Undo (${MOD}Z)`, () => CM().undo(view), { editOnly: true });
   const redoBtn = tool("redo", "Redo", `Redo (${MOD}Shift+Z)`, () => CM().redo(view), { editOnly: true });
   function drawHistory() { undoBtn.disabled = CM().undoDepth(view.state) === 0; redoBtn.disabled = CM().redoDepth(view.state) === 0; }
   // Left out where the owner already has its own formatting switch (the response's auto format).
   const fmtBtn = formatButton ? tool("format", "Format", "Pretty-print the JSON", (e) => { if (!e.format()) e.setStatus(formatCut ? "This does not look like JSON, nothing was changed." : "Not valid JSON yet, nothing was changed."); }, { editOnly: !formatCut }) : null;
   const expand = el("button", { type: "button", class: "ed-btn ed-expand", "aria-label": "Show or hide button names", title: "Show or hide button names", onclick: () => setLabels(document.documentElement.dataset.editorLabels !== "1") }, icon("chevron"));
+  // Four sections, set apart by a line: the look of the text, what fills or saves the payload, history, search. An empty one is left out.
+  const section = (label, buttons) => (buttons.length ? el("div", { class: "ed-grp" + (buttons.every((b) => b.classList.contains("edit-only")) ? " all-edit" : ""), role: "group", "aria-label": label }, ...buttons) : "");
   const cluster = el("div", { class: "ed-tools", role: "toolbar", "aria-label": "Editor tools" },
     expand,
-    ...actions.map((a) => tool(a.icon, a.label, a.title ?? a.label, a.run, { editOnly: a.editOnly })),
-    undoBtn, redoBtn, fmtBtn,
-    tool("search", "Find", `Find (${MOD}F)`, () => api.search(), { keepFocus: true }));
+    section("Format", fmtBtn ? [fmtBtn] : []),
+    section("Payload", actions.map((a) => tool(a.icon, a.label, a.title ?? a.label, a.run, { editOnly: a.editOnly, keepFocus: a.keepFocus, popup: a.popup }))),
+    section("Undo and redo", [undoBtn, redoBtn]),
+    section("Search", [tool("search", "Find", `Find (${MOD}F)`, () => api.search(), { keepFocus: true })]));
   // Bottom edge: a muted line on the left and, when the caller has one, a small cluster on the right (run result, links).
   // Bottom right, just above the status line: Copy, and Download when the response is a file. Shown with the tools.
   const copyBtn = el("button", { type: "button", class: "ed-btn", title: "Copy all the text", "aria-label": "Copy all the text", onclick: async () => {

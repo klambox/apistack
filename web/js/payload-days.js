@@ -32,13 +32,22 @@ export function inRange(chips, range, now = new Date()) {
   return chips.filter((it) => hit.has(it.content));
 }
 
+/** "#42" in the search box means that payload and no other: not #420, and not a name that holds the text. */
+export const numberSought = (term) => { const m = /^#(\d+)$/.exec(term); return m ? Number(m[1]) : null; };
+
+/** What a chip counts as: a saved payload marked as the example is an example. */
+export const kindOf = (it) => (it.example ? "example" : it.kind);
+
 /**
- * The chips left after the range of days and the search. `term` is already folded; `endpointHit` says whether the search matched the
+ * The chips left after the range of days, the kinds chosen and the search. `term` is already folded; `endpointHit` says whether the search matched the
  * chip's endpoint itself, which keeps the chip whatever its name is.
  */
-export function filterChips(chips, { range, term = "", fold, endpointHit, now }) {
-  const kept = inRange(chips, range, now);
-  return term ? kept.filter((it) => endpointHit(it) || fold(it.name).includes(term)) : kept;
+export function filterChips(chips, { range, types, term = "", fold, endpointHit, now }) {
+  const days = inRange(chips, range, now);
+  const kept = types?.length ? days.filter((it) => types.includes(kindOf(it))) : days;
+  if (!term) return kept;
+  const number = numberSought(term);
+  return kept.filter((it) => (number === null ? endpointHit(it) || fold(it.name ?? "").includes(term) : it.number === number));
 }
 
 /** Whether a field takes a watched one by its name: the same name, or `orderId` for the `id` an orders endpoint returns. */

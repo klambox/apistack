@@ -25,11 +25,11 @@ describe("what changed lately", () => {
     const before = JSON.stringify(await inbox());
     const made = (await f.ui("/api/ui/payload/save", { ...at, name: "Mine", request: { body: { name: "kept-out-of-the-list" } } })).json;
     expect(JSON.stringify(await inbox())).toBe(before);
-    expect(changes({ since: start })).toEqual([expect.objectContaining({ ...at, kind: "payload", action: "added", by: "human", id: made.id, name: "Mine" })]);
+    expect(changes({ since: start })).toEqual([expect.objectContaining({ ...at, kind: "payload", action: "added", by: "human", id: made.id, name: "#1 Mine" })]);
     expect(JSON.stringify(changes())).not.toContain("kept-out-of-the-list");
 
     await f.ui("/api/ui/payload/save", { ...at, id: made.id, base_hash: made.hash, name: "Mine, again", request: { body: { name: "x" } } });
-    expect(changes({ since: start })).toEqual([expect.objectContaining({ action: "added", name: "Mine, again" })]);
+    expect(changes({ since: start })).toEqual([expect.objectContaining({ action: "added", name: "#1 Mine, again" })]);
     await f.ui("/api/ui/payload/delete", { ...at, id: made.id });
     expect(JSON.stringify(await inbox())).toBe(before);
     expect(changes({ since: start })).toEqual([expect.objectContaining({ action: "deleted", by: "human" })]);
@@ -61,7 +61,7 @@ describe("what changed lately", () => {
     appendFileSync(join(f.ws, "audit.log"), line.repeat(9000));   // about 2.5 MB
     const r = recentChanges(f.ws, { since });
     expect(r.complete).toBe(true);
-    expect(r.changes).toEqual([expect.objectContaining({ name: "Before the runs", by: "human" })]);
+    expect(r.changes).toEqual([expect.objectContaining({ name: "#2 Before the runs", by: "human" })]);
   });
 
   it("notices a file written without the tool, and honours since and the limit", async () => {

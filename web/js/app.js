@@ -3,8 +3,9 @@ import { wordmark } from "./wordmark.js";
 import { el, api, icon, logo, iconButton, popover, closePopovers, store, toast, envDot } from "./dom.js";
 import { buildSidebar } from "./sidebar.js";
 import { buildMain } from "./docs.js";
-import { reload, setSection, S } from "./state.js";
-import { buildPayloadPanel } from "./payloads.js";
+import { reload, setSection, select, S } from "./state.js";
+import { buildPayloadPanel, showPayload } from "./payloads.js";
+import { logDays } from "./recent-log.js";
 import { openSettings } from "./settings.js";
 import { openHelp } from "./help.js";
 import { onLock, refreshLock } from "./lock.js";
@@ -27,6 +28,7 @@ const version = el("span", { class: "ver" });
 // The title carries what a narrow panel cuts off; a problem is red and wraps, so it is never cut.
 const showWorkspace = (text, bad = false) => { wsName.textContent = text; wsName.title = text; wsName.classList.toggle("bad", bad); };
 const inboxBtn = iconButton("inbox", "Inbox for the agent", () => openInbox(inboxBtn), { "aria-haspopup": "dialog", "aria-expanded": "false" });
+const logBtn = iconButton("log", "Recent changes", () => openLog(logBtn), { "aria-haspopup": "dialog", "aria-expanded": "false" });
 const clearRunsBtn = iconButton("clear", "Clear held run results", () => confirmClearRuns(), { class: "icon" });
 const approvalsBtn = iconButton("shield", "Approvals waiting for you", () => openApprovals(approvalsBtn), { class: "icon hidden", "aria-haspopup": "dialog", "aria-expanded": "false" });
 const lockBtn = iconButton("lock", "Token vault is locked. Click to unlock", () => openSettings("tokens"), { class: "icon hidden" });
@@ -58,7 +60,7 @@ app.append(
     // As wide as the left panel, so the tabs start where the page in the middle does.
     el("div", { class: "top-side" }, el("h1", { class: "brand", "aria-label": "apistack" }, logo(22), wordmark()), version),
     buildTabs(undefined, setSection),
-    el("span", { class: "grow" }), lockBtn, approvalsBtn, clearRunsBtn, inboxBtn, themeBtn, helpBtn, settingsBtn),
+    el("span", { class: "grow" }), lockBtn, approvalsBtn, clearRunsBtn, inboxBtn, themeBtn, helpBtn, logBtn, settingsBtn),
   el("div", { class: "body" }, side, main));
 const bodyEl = app.querySelector(".body");
 drawTheme();
@@ -114,6 +116,42 @@ async function openInbox(anchor) {
       sectionHead("Closed", "Clear", closed.length, "Hide the closed items in this browser", clear),
       el("div", { class: "list" }, ...(closed.length ? closed.slice(0, 40).map(row) : [el("div", { class: "empty" }, "No closed items to show.")])));
   }, { width: 420 });
+}
+
+const LOG_DAYS = 30;
+const time = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** What changed in the workspace and who did it: the same list the AI asks for, with a way to go to what is still there. */
+async function openLog(anchor) {
+  const since = new Date(Date.now() - LOG_DAYS * 86_400_000).toISOString();
+  let r;
+  try { r = await api(`/api/agent/recent?limit=200&since=${encodeURIComponent(since)}`); } catch (e) { return toast(e.message, "fail"); }
+  const box = popover(anchor, (b) => {
+    const go = async (to) => {
+      box._close();
+      if (to.payload) return showPayload(to.collection, to.endpoint, to.payload);
+      if (await document.querySelector("nav.tabs").go("docs")) await select(to.collection, to.endpoint);
+    };
+    // A timeline: the time stands left of one line, so a day or an hour is found by running the eye down it.
+    const node = () => el("span", { class: "log-node", "aria-hidden": "true" });
+    const row = (line) => el(line.open ? "button" : "div", { class: "log-row", type: line.open ? "button" : null, onclick: line.open ? () => go(line.open) : null },
+      el("span", { class: "log-time" }, time(line.at)), node(),
+      el("span", { class: "log-title ell", title: line.file ?? line.title }, line.title),
+      el("span", { class: "chip" + (line.action === "deleted" ? " fail" : "") }, line.action),
+      el("span", { class: "hint log-sub ell" }, line.sub),
+      el("span", { class: "hint log-by" }, line.who));
+    const day = (d) => el("section", { class: "log-group" },
+      el("h3", { class: "log-day" }, node(), el("span", {}, d.label), el("span", { class: "hint" }, plural(d.lines.length, "change"))),
+      ...d.lines.map(row));
+    const days = logDays(r.changes);
+    b.append(el("div", { class: "head" }, `Recent changes (last ${LOG_DAYS} days)`),
+      el("div", { class: "list" },
+        ...(days.length ? days.map(day)
+          : [el("div", { class: "empty" }, "Nothing changed. Endpoints, payloads and folders that are added, edited or deleted show up here.")]),
+        r.more ? el("div", { class: "hint" }, `${plural(r.more, "older change")} not shown.`) : null,
+        r.complete ? null : el("div", { class: "hint" }, "The audit log is very long: who made the oldest changes may be missing.")));
+  }, { width: 640 });
+  box.classList.add("logpop");
 }
 
 const VIA = { ui: "in the UI", mcp_elicitation: "in the chat" };

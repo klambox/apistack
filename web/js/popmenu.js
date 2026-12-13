@@ -6,7 +6,7 @@ export const menuOpen = () => !!current;
 /**
  * A small action menu under a button, following the custom-control rules: drawn by us (never an OS menu), fixed-position so no scroll pane
  * clips it, flipped above the button when there is no room below, role=menu with arrow keys, Enter/Space to take, Esc to close and give
- * the focus back. Any press or scroll outside, and a resize, close it. items: [{ label, run, danger }] or "-" for a separator.
+ * the focus back. Any press or scroll outside, and a resize, close it. items: [{ label, run, danger, disabled, title }] or "-" for a separator.
  */
 export function openMenu(anchor, items, { onClose } = {}) {
   closeMenu();
@@ -14,8 +14,9 @@ export function openMenu(anchor, items, { onClose } = {}) {
   const btns = [];
   for (const it of items) {
     if (it === "-") { box.append(el("div", { class: "pm-sep", role: "separator" })); continue; }
-    const b = el("button", { type: "button", role: it.checked === undefined ? "menuitem" : "menuitemradio", "aria-checked": it.checked === undefined ? null : String(it.checked), class: "pm-item" + (it.danger ? " danger" : ""), onclick: () => { const run = it.run; close(true); run?.(); } }, it.icon ? icon(it.icon) : null, it.label);
-    btns.push(b); box.append(b);
+    const b = el("button", { type: "button", role: it.checked === undefined ? "menuitem" : "menuitemradio", "aria-checked": it.checked === undefined ? null : String(it.checked), class: "pm-item" + (it.danger ? " danger" : ""), disabled: it.disabled ? true : null, title: it.title ?? null, onclick: () => { const run = it.run; close(true); run?.(); } }, it.icon ? icon(it.icon) : null, it.label);
+    if (!it.disabled) btns.push(b);   // the arrows pass over what cannot be taken
+    box.append(b);
   }
   document.body.append(box);
   const r = anchor.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;

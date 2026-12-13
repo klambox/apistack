@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fixture, PASSWORD, TOKEN_VALUE, type Fixture } from "./helpers.js";
-import { checkAddress, idOf, MAX_ITEMS, MAX_VALUE_CHARS } from "../src/core/watch.js";
+import { checkAddress, declaredSecret, idOf, MAX_ITEMS, MAX_VALUE_CHARS } from "../src/core/watch.js";
 import { jsonPath } from "../src/core/jsonpath.js";
 
 let f: Fixture;
@@ -18,9 +18,9 @@ const runPet = () => f.ui("/api/ui/run", { collection: "petstore", endpoint: "pe
 const watchFiles = () => { const d = join(process.env.APISTACK_CONFIG_DIR!, "watch"); return existsSync(d) ? readdirSync(d).map((n) => readFileSync(join(d, n), "utf8")) : []; };
 
 describe("addresses", () => {
-  it("accepts only response paths, and refuses requests, headers and anything unparsable", () => {
-    for (const [root, p] of [["response", "$.body.id"], ["response", "$.body['a-b'].c"], ["response", "$.body.items[0].sku"]]) expect(checkAddress(root, p), p).toBeUndefined();
-    for (const [root, p] of [["request", "$.path_params.petId"], ["request", "$.body.name"], ["request", "$.headers.Authorization"], ["response", "$.headers.x"], ["response", "$.status"], ["nope", "$.body"], ["response", "$.body..id"], ["response", "$.body[?(@.a)]"], ["response", "body.id"]]) expect(checkAddress(root, p), p).toBeTruthy();
+  it("accepts request and response paths, and refuses headers, secret keys and anything unparsable", () => {
+    for (const [root, p] of [["response", "$.body.id"], ["response", "$.body['a-b'].c"], ["response", "$.body.items[0].sku"], ["request", "$.path_params.petId"], ["request", "$.query.q"], ["request", "$.body.name"]]) expect(checkAddress(root, p), p).toBeUndefined();
+    for (const [root, p] of [["request", "$.headers.Authorization"], ["request", "$.body.password"], ["request", "$.body['api_key']"], ["request", "$.body.auth.token.value"], ["response", "$.headers.x"], ["response", "$.status"], ["nope", "$.body"], ["response", "$.body..id"], ["response", "$.body[?(@.a)]"], ["response", "body.id"]]) expect(checkAddress(root, p), p).toBeTruthy();
   });
   it("the same address always gets the same id", () => {
     const a = { collection: "c", endpoint: "e", env: "dev", root: "response" as const, path: "$.body.id" };
@@ -40,8 +40,8 @@ describe("watching", () => {
     const b = await add("response", "$.body.id");
     expect(b.json.id).toBe(a.json.id); expect(await list()).toHaveLength(1);
   });
-  it("refuses a request or header path, a made-up endpoint and a bad body", async () => {
-    expect((await add("request", "$.path_params.petId")).status).toBe(400);
+  it("refuses a header or secret path, a made-up endpoint and a bad body", async () => {
+    expect((await add("request", "$.body.password")).status).toBe(400);
     expect((await add("request", "$.headers.Authorization")).status).toBe(400);
     expect((await add("response", "$.body.id", { endpoint: "nope.nope" })).status).toBe(404);
     expect((await add("response", "$.body.id", { env: "../x" })).status).toBe(404);
@@ -125,5 +125,35 @@ describe("watching", () => {
   it("the paths it stores round-trip through the core JSONPath", () => {
     const sample = { body: { lines: [{ sku: "A" }], "a-b": { c: 1 } } };
     expect(jsonPath(sample, "$.body.lines[0].sku")).toBe("A"); expect(jsonPath(sample, "$.body['a-b'].c")).toBe(1);
+  });
+});
+
+describe("watching what is sent", () => {
+  it("has no value until something runs, then takes it from the masked input", async () => {
+    await f.ui("/api/ui/watch/clear", {});
+    f.up.setPetBody({ id: 7, name: "Rex" });
+    const made = await f.ui("/api/ui/watch/add", { collection: "petstore", endpoint: "pets.create", env: "dev", root: "request", path: "$.body.name" });
+    expect(made.status).toBe(200); expect(made.json.value).toBeUndefined();
+    expect((await f.ui("/api/ui/run", { collection: "petstore", endpoint: "pets.create", env: "dev", input: { body: { name: "Momo", password: "typed-here-1" } } })).status).toBe(200);
+    expect((await list())[0]).toMatchObject({ root: "request", value: "Momo" });
+  });
+  it("never stores a known secret typed into an ordinary field", async () => {
+    await f.ui("/api/ui/watch/clear", {});
+    await f.ui("/api/ui/watch/add", { collection: "petstore", endpoint: "pets.create", env: "dev", root: "request", path: "$.body.note" });
+    await f.ui("/api/ui/run", { collection: "petstore", endpoint: "pets.create", env: "dev", input: { body: { name: "x", note: TOKEN_VALUE } } });
+    const [w] = await list();
+    expect(w.note).toBe("hidden in the last run");
+    expect(watchFiles().join()).not.toContain(TOKEN_VALUE);
+  });
+  it("takes the sent value from a run that was refused too", async () => {
+    await f.ui("/api/ui/watch/clear", {});
+    await f.ui("/api/ui/watch/add", { collection: "petstore", endpoint: "pets.get", env: "dev", root: "request", path: "$.path_params.petId" });
+    await f.ui("/api/ui/run", { collection: "petstore", endpoint: "pets.get", env: "dev", input: { path_params: { petId: 999 } } });   // the fake shop answers 404
+    expect((await list())[0]).toMatchObject({ value: 999, status: 404 });
+  });
+  it("knows a field the schema declares secret, at any depth and whatever its name", () => {
+    const request = { body: { schema: { properties: { pin: { format: "password" }, a: { properties: { b: { writeOnly: true } } }, list: { items: { properties: { code: { format: "password" } } } }, plain: {} } } } };
+    for (const p of ["$.body.pin", "$.body.a.b", "$.body.list[0].code"]) expect(declaredSecret(request, p), p).toBe(true);
+    for (const p of ["$.body.plain", "$.body.a", "$.query.pin"]) expect(declaredSecret(request, p), p).toBe(false);
   });
 });

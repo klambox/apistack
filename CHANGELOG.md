@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.0.0
+
+The base is complete: apistack can be used for basic API testing, by a person and an AI together.
+
+- Fixed: the arrow of the payload preview stays level with the chip under the pointer.
+- API Docs names the kept request the editor holds, under it: `example #42` or `user defined #23` (history is not compared: with large requests it would slow the page). A click opens it in Payloads. Save as is off for what is already saved, and off altogether when it is the example.
+- The editor tools are in four sections: format, payload, undo and redo, search.
+- API Docs: Save as, in the tools of the request editor, keeps the request as a payload without sending it, as a user defined payload or as the example. A request that is already saved is not saved twice.
+- API Docs no longer has an Examples box when editing an endpoint (except a login endpoint): examples are payloads now.
+- History entries have numbers too, from the same series. Saving a history entry as a payload keeps its number. An AI is still never shown history. History numbers are local to one machine: if a payload that arrives from elsewhere has the same number, the history entry gets a new one.
+- One request is one chip: a saved payload carries all the runs of its content, and no history chip is shown beside it.
+- Payloads: the head above a request is the same for every kind (number, kind, name, then status and time), with the same buttons in the same places. A click on the number copies it. `#42` in the search box goes to that payload only.
+- The list shows numbers only to start with; a `#` button above it switches to names and times. Numbers only sit in equal columns.
+- A note follows the pointer over a payload chip: number, kind, name, status, when, where and who.
+- Every saved payload has a number, shown as `#42`, unique in the workspace. apistack numbers existing payloads by itself on first use. An older apistack reports a numbered payload as invalid: update every machine that uses the workspace.
+- A payload no longer needs a name: New, Clone and Set as example save straight away.
+- Two machines can still give out one number before their changes are merged. Payloads then offers Renumber on the newer one.
+- An older apistack reports a payload marked as the example as invalid. Update every machine that uses the workspace.
+- In Payloads, the row under the search shows only the kinds you pick: Example, User defined, History.
+- Any saved payload or history entry can be set as the endpoint's example. The docs and your AI show it, and you edit it like any payload.
+- Examples written in endpoint files are moved into payloads by themselves, so each has a number; apistack rewrites those files (only the `examples` block is cut out) and tells the agent. Login endpoints keep theirs. So do examples that are not a request, and ones holding a real-looking password: Move to payloads is there for the latter.
+- Payloads shows what the latest run of a request answered, under the request. It is kept beside the history entry, masked like other run records, and deleted with it.
+- A value in a payload can be watched, as well as one in a response. Headers and keys that read like secrets cannot.
+- A "Recent changes" button at the top lists what was added, edited, moved or deleted in the last 30 days, and whether it was you, your AI or something outside the tool, on a timeline by day and time. Click a line to open the endpoint or payload.
+
 ## 0.16.0
 
 - An older apistack reports an `apistack.yaml` with `history` (written when you change how long history is kept) as invalid. Update every machine that uses the workspace.

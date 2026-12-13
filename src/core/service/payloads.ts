@@ -1,17 +1,20 @@
-import { existsSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { writeAtomic } from "../atomic.js";
-import { MAX_PAYLOAD_BYTES, payloadDir, payloadFile, readPayloads, trashStamp, type Payload, type PayloadRequest, type StoredPayload } from "../payloads.js";
+import { examplePayload, MAX_PAYLOAD_BYTES, payloadCounts, payloadDir, payloadLabel, payloadFile, readPayloads, trashStamp, type Payload, type PayloadRequest, type StoredPayload } from "../payloads.js";
+import { duplicateNumbers, heldByPayloads, numberHistory, numberPayloads, renumberFile, withNewNumber } from "../sequence.js";
 import { containsCredential } from "../redact.js";
+import { exampleSecrets } from "../example-secrets.js";
 import { CREDENTIAL_HEADERS } from "../runner.js";
 import { validate } from "../schemas.js";
 import type { Endpoint } from "../types.js";
-import { DEFAULT_KEEP_DAYS, deleteHistory, normalizeRequest, readHistory, requestId } from "../history.js";
+import { DEFAULT_KEEP_DAYS, deleteHistory, firstRuns, historyDir, normalizeRequest, readHistory, readNumbers, readResponse, requestId } from "../history.js";
 import { slugify } from "../workspace.js";
 import { hashOf, isFormEndpoint } from "./shared.js";
 import type { Core } from "./core.js";
+import type { DocsEditing } from "./docs.js";
 
 export interface PayloadInput {
   collection: string; endpoint: string; id?: string; base_hash?: string;
@@ -20,6 +23,9 @@ export interface PayloadInput {
 
 const SECRET_NAME = /^(pass(word|wd)?|pwd|passcode|secret|client_?secret|pin|token|access_?token|refresh_?token|api_?key)$/i;
 const MASK = "[redacted]";
+const REQUEST_PARTS = ["path_params", "query", "headers", "body"];
+
+export interface MoveResult { endpoints: number; examples: number; skipped: { collection: string; endpoint: string; reason: string }[] }
 
 /** Fields the contract declares as secret, plus names that are secrets by any convention. */
 function secretNames(ep: Endpoint): (k: string) => boolean {
@@ -40,7 +46,7 @@ function maskForAgent(v: unknown, isSecret: (k: string) => boolean): unknown {
  * and is shown secret fields blanked. A login endpoint never has payloads: its request is a password.
  */
 export class Payloads {
-  constructor(private core: Core) {}
+  constructor(private core: Core, private docs: DocsEditing) {}
 
   private endpointOf(collection: string, id: string): Endpoint {
     const e = this.core.ws().collections.find((c) => c.meta.name === collection)?.endpoints.find((x) => x.id === id);
@@ -62,12 +68,86 @@ export class Payloads {
 
   /** For the page: the stored payloads, and the examples written in the endpoint file (shown read only until they are moved here). */
   humanPayloads(collection: string, endpoint: string) {
+    this.number();
+    return this.listed(collection, endpoint);
+  }
+
+  /** The files that share their number with an older payload. */
+  private sharing() { return new Set([...duplicateNumbers(this.core.o.workspaceRoot).values()].flatMap((files) => files.slice(1))); }
+
+  /** Numbers what has none, and moves examples out of endpoint files, before anything is read: every payload shown has a number. */
+  private number() {
+    try {
+      const n = numberPayloads(this.core.o.workspaceRoot);
+      if (n) this.core.audit.write({ type: "payloads_numbered", actor: "system", count: n });
+    } catch { /* the folder cannot be written, or another process holds the lock: they show without a number for now */ }
+    // Each on its own: a move that fails must not keep history from being numbered.
+    try { this.moveFileExamples(); } catch { /* the examples stay in their files */ }
+    try { this.numberSent(); } catch { /* as above */ }
+  }
+
+  /** Endpoint files whose examples stayed, as they were then: asked again only once the file changes. */
+  private stayed = new Map<string, string>();
+
+  /**
+   * An example written in an endpoint file has no number, so it becomes a payload by itself. A real-looking password stays in the
+   * file, where `apistack info` warns about it, until the person moves it themselves.
+   */
+  private moveFileExamples() {
+    let endpoints = 0;
+    for (const c of this.core.ws().collections) {
+      for (const e of c.endpoints) {
+        if (e.role === "login" || !e.examples?.length || exampleSecrets(e).some((h) => h.startsWith("examples"))) continue;
+        const at = { collection: c.meta.name, endpoint: e.id };
+        const s = statSync(this.core.endpointFile(at.collection, at.endpoint));
+        const key = `${at.collection}/${at.endpoint}`, stamp = `${s.mtimeMs}:${s.size}`;
+        if (this.stayed.get(key) === stamp) continue;
+        const done = this.moveExamples(at, true);
+        if (done.skipped.length) this.stayed.set(key, stamp);
+        endpoints += done.endpoints;
+      }
+    }
+    if (endpoints) this.sayMoved(endpoints, {}, "system");   // one notice for the whole pass, not one per endpoint
+  }
+
+  private sayMoved(n: number, target: { collection?: string; endpoint?: string }, actor: "human" | "system") {
+    this.core.notice("examples.moved", target, `The examples of ${n} endpoint${n === 1 ? "" : "s"} moved from the endpoint files into payloads/. get_endpoint still shows the example. Read an endpoint file again before you edit it.`, undefined, actor);
+  }
+
+  /**
+   * History gets its numbers here, when it is read, and not while a request runs: a run never waits for the lock or fails over it.
+   * An entry with the content of a saved payload is that payload and takes no number of its own.
+   */
+  private numberSent() {
+    const root = this.core.o.workspaceRoot, days = this.keepDays();
+    const held = heldByPayloads(root);
+    const wanted: { dir: string; hash: string; first: string }[] = [];
+    for (const c of this.core.ws().collections) {
+      for (const e of c.endpoints) {
+        if (e.role === "login") continue;
+        const dir = historyDir(root, c.meta.name, e.id);
+        if (!existsSync(dir)) continue;
+        const numbers = readNumbers(dir);
+        const lacking = [...firstRuns(root, c.meta.name, e.id, days)].filter(([h]) => numbers[h] === undefined || held.has(numbers[h]));
+        if (!lacking.length) continue;
+        const form = isFormEndpoint(e);
+        const saved = new Set(readPayloads(root, c.meta.name, e.id).payloads.map((p) => requestId(normalizeRequest(p.request, form))));
+        for (const [hash, first] of lacking) if (!saved.has(hash)) wanted.push({ dir, hash, first });
+      }
+    }
+    if (wanted.length) numberHistory(root, wanted);
+  }
+
+  /** `twice` is worked out once for a request: it reads the number of every payload file. */
+  private listed(collection: string, endpoint: string, twice = this.sharing()) {
     const ep = this.endpointOf(collection, endpoint);
     const login = ep.role === "login";
     const { payloads, problems } = login ? { payloads: [], problems: [] } : readPayloads(this.core.o.workspaceRoot, collection, endpoint);
     const examples = login ? [] : ep.examples ?? [];
     if (login) return { payloads: [], history: [], problems, login, examples, keep_days: this.keepDays() };
-    return { ...this.withHistory(ep, collection, endpoint, payloads), problems, login, examples, keep_days: this.keepDays() };
+    // Two machines can number apart and meet in a merge. The newer payload of a pair is the one to renumber.
+    const marked = payloads.map((p) => (twice.has(payloadFile(this.core.o.workspaceRoot, collection, endpoint, p.id)) ? { ...p, duplicate: true } : p));
+    return { ...this.withHistory(ep, collection, endpoint, marked), problems, login, examples, keep_days: this.keepDays() };
   }
 
   /**
@@ -75,23 +155,26 @@ export class Payloads {
    * show, and an endpoint with nothing is left out.
    */
   humanPayloadScope(collection: string, folder: string) {
+    this.number();   // before the workspace is read: it can take examples out of endpoint files
     const c = this.core.ws().collections.find((x) => x.meta.name === collection);
     if (!c) throw new Error(`Unknown collection ${collection}`);
     const f = this.core.cleanFolder(folder);
+    const twice = this.sharing();
     const under = (id: string) => { const g = c.folders[id] ?? ""; return !f || g === f || g.startsWith(f + "/"); };
-    const endpoints = c.endpoints.filter((e) => e.role !== "login" && under(e.id)).map((e) => ({ id: e.id, method: e.method, path: e.path, ...this.humanPayloads(collection, e.id) }))
+    const endpoints = c.endpoints.filter((e) => e.role !== "login" && under(e.id)).map((e) => ({ id: e.id, method: e.method, path: e.path, ...this.listed(collection, e.id, twice) }))
       .filter((e) => e.payloads.length || e.history.length || e.examples.length || e.problems.length);
     return { endpoints, keep_days: this.keepDays() };
   }
 
   /**
-   * Puts each run where the person looks for it. A saved payload with the same content as an entry carries that entry's latest run;
-   * the history chip then stands for the run before it, so it exists only from the second run on. Entries no saved payload matches
-   * show their latest run.
+   * Puts each run where the person looks for it: one content is one chip with one number. A saved payload with the content of a
+   * history entry carries that entry's runs; the entries no saved payload matches are listed on their own.
    */
   private withHistory(ep: Endpoint, collection: string, endpoint: string, payloads: StoredPayload[]) {
     const form = isFormEndpoint(ep);
-    const entries = readHistory(this.core.o.workspaceRoot, collection, endpoint, this.keepDays());
+    const root = this.core.o.workspaceRoot;
+    const entries = readHistory(root, collection, endpoint, this.keepDays());
+    const numbers = readNumbers(historyDir(root, collection, endpoint));
     const byId = new Map(entries.map((e) => [e.id, e]));
     const saved = payloads.map((p) => ({ ...p, entry: requestId(normalizeRequest(p.request, form)) }));
     const taken = new Set(saved.map((p) => p.entry));
@@ -99,14 +182,17 @@ export class Payloads {
     // times into days, in the person's own time zone.
     return {
       payloads: saved.map((p) => ({ ...p, last_run: byId.get(p.entry)?.runs[0], recent: byId.get(p.entry)?.runs.slice(0, 4) ?? [], uses: byId.get(p.entry)?.runs.map((r) => r.at) ?? [] })),
-      history: entries.flatMap((e) => {
-        const before = taken.has(e.id) ? e.runs.slice(1) : e.runs;   // the latest run is the saved chip's when there is one
-        return before.length ? [{ id: e.id, request: e.request, last_run: before[0], runs: e.runs.length, recent: before.slice(0, 4), uses: before.map((r) => r.at) }] : [];
-      }).sort((a, b) => b.last_run.at.localeCompare(a.last_run.at)),
+      history: entries.filter((e) => !taken.has(e.id)).map((e) => ({ id: e.id, number: numbers[e.id], request: e.request, last_run: e.runs[0], runs: e.runs.length, recent: e.runs.slice(0, 4), uses: e.runs.map((r) => r.at) })),
     };
   }
 
   private keepDays() { return this.core.ws().meta.history?.keep_days ?? DEFAULT_KEEP_DAYS; }
+
+  /** The answer to the latest run of one request. Fetched when a payload is opened, not with the list: a list holds hundreds. For the page only. */
+  humanHistoryResponse(collection: string, endpoint: string, id: string) {
+    this.endpointOf(collection, endpoint);
+    return { response: readResponse(this.core.o.workspaceRoot, collection, endpoint, id) ?? null };
+  }
 
   humanDeleteHistory(collection: string, endpoint: string, id: string): { removed_runs: number } {
     this.endpointOf(collection, endpoint);
@@ -120,15 +206,17 @@ export class Payloads {
    * has no name of its own, so it carries the time the page names it by.
    */
   humanPayloadIndex() {
-    const out: Record<string, { name?: string; at?: string; content: string; uses: string[] }[]> = {};
+    this.number();
+    const twice = this.sharing();
+    const out: Record<string, { kind: string; number?: number; example?: boolean; name?: string; at?: string; content: string; uses: string[] }[]> = {};
     for (const c of this.core.ws().collections) {
       for (const e of c.endpoints) {
         if (e.role === "login") continue;
-        const d = this.humanPayloads(c.meta.name, e.id) as { payloads: (StoredPayload & { entry: string; uses: string[] })[]; history: { id: string; last_run: { at: string }; uses: string[] }[]; examples: unknown[] };
+        const d = this.listed(c.meta.name, e.id, twice) as { payloads: (StoredPayload & { entry: string; uses: string[] })[]; history: { id: string; number?: number; last_run: { at: string }; uses: string[] }[]; examples: unknown[] };
         const chips = [
-          ...d.payloads.map((p) => ({ name: p.name, content: p.entry, uses: p.uses })),
-          ...d.history.map((h) => ({ at: h.last_run.at, content: h.id, uses: h.uses })),
-          ...d.examples.map((_, i) => ({ name: d.examples.length > 1 ? `Example ${i + 1}` : "Example", content: `example:${i}`, uses: [] })),
+          ...d.payloads.map((p) => ({ kind: "saved", number: p.number, example: p.example, name: payloadLabel(p), content: p.entry, uses: p.uses })),
+          ...d.history.map((h) => ({ kind: "history", number: h.number, at: h.last_run.at, content: h.id, uses: h.uses })),
+          ...d.examples.map((_, i) => ({ kind: "example", name: d.examples.length > 1 ? `Example ${i + 1}` : "Example", content: `example:${i}`, uses: [] })),
         ];
         if (chips.length) out[`${c.meta.name}/${e.id}`] = chips;
       }
@@ -138,14 +226,62 @@ export class Payloads {
 
   agentListPayloads(collection: string, endpoint: string) {
     this.writable(collection, endpoint);
+    this.number();
     const { payloads, problems } = readPayloads(this.core.o.workspaceRoot, collection, endpoint);
-    return { payloads: payloads.map((p) => ({ id: p.id, name: p.name, note: p.note, tags: p.tags, saved_by: p.saved_by, updated_at: p.updated_at })), problems };
+    return { payloads: payloads.map((p) => ({ id: p.id, number: p.number, name: p.name, example: p.example, note: p.note, tags: p.tags, saved_by: p.saved_by, updated_at: p.updated_at })), problems };
   }
 
-  agentGetPayload(collection: string, endpoint: string, id: string) {
+  /** By file id within an endpoint, or by number alone: "#42" is enough to find it. */
+  agentGetPayload(collection: string, endpoint: string, id: string, number?: number) {
+    this.number();
+    if (!id && number !== undefined) ({ collection, endpoint, id } = this.byNumber(number));
     const ep = this.writable(collection, endpoint);
     const p = this.find(collection, endpoint, id);
-    return { ...p, request: maskForAgent(p.request, secretNames(ep)) as PayloadRequest };
+    return { ...p, collection, endpoint, request: maskForAgent(p.request, secretNames(ep)) as PayloadRequest };
+  }
+
+  private byNumber(number: number): { collection: string; endpoint: string; id: string } {
+    const root = this.core.o.workspaceRoot;
+    const found = Object.keys(payloadCounts(root)).flatMap((key) => {
+      const [collection, endpoint] = key.split("/");
+      return readPayloads(root, collection, endpoint).payloads.filter((x) => x.number === number).map((p) => ({ collection, endpoint, id: p.id }));
+    });
+    // Better no answer than the wrong payload: a number is there to say which one is meant.
+    if (found.length > 1) throw new Error(`#${number} is held by ${found.length} payloads. Ask the person to Renumber one in Payloads.`);
+    // The same words for a history entry and for a number nobody has: an AI is told nothing about history.
+    if (!found.length) throw new Error(`No saved payload has the number #${number}. History entries have numbers too, but an AI is never shown them: ask the person to save it as a payload.`);
+    return found[0];
+  }
+
+  humanRenumberPayload(collection: string, endpoint: string, id: string): { number: number } {
+    this.writable(collection, endpoint);
+    this.find(collection, endpoint, id);
+    const number = renumberFile(this.core.o.workspaceRoot, payloadFile(this.core.o.workspaceRoot, collection, endpoint, id));
+    this.core.audit.write({ type: "payload_saved", actor: "human", collection, endpoint, payload: id });
+    return { number };
+  }
+
+  /**
+   * The saved payloads of one endpoint, for API Docs to name the one on screen. History is left out on purpose: hundreds of large
+   * requests would be read, sent and compared. It only numbers payload files, and leaves endpoint files alone: the page that asks may
+   * be about to edit one.
+   */
+  humanPayloadMarks(collection: string, endpoint: string) {
+    this.writable(collection, endpoint);
+    try { numberPayloads(this.core.o.workspaceRoot); } catch { /* shown without a number until the next read */ }
+    const { payloads } = readPayloads(this.core.o.workspaceRoot, collection, endpoint);
+    return { payloads: payloads.map((p) => ({ id: p.id, number: p.number, example: p.example, request: p.request })) };
+  }
+
+  /** Which saved payload already has this content, and which one is the example: asked before API Docs saves the request on screen. */
+  humanMatchPayload(collection: string, endpoint: string, request: unknown): { saved?: { id: string; number?: number }; example?: { id: string; number?: number } } {
+    const form = isFormEndpoint(this.writable(collection, endpoint));
+    this.number();
+    const { payloads } = readPayloads(this.core.o.workspaceRoot, collection, endpoint);
+    const contentOf = (r: unknown) => requestId(normalizeRequest(r, form));
+    const wanted = contentOf(request), same = payloads.filter((p) => contentOf(p.request) === wanted);
+    const brief = (p?: StoredPayload) => p && { id: p.id, number: p.number };
+    return { saved: brief(same.find((p) => p.example) ?? same[0]), example: brief(payloads.find((p) => p.example)) };
   }
 
   humanSavePayload(input: PayloadInput) { return this.save(input, "human"); }
@@ -157,7 +293,7 @@ export class Payloads {
     return this.save(input, "ai");
   }
 
-  private save(input: PayloadInput, actor: "human" | "ai"): { id: string; hash: string } {
+  private save(input: PayloadInput, actor: "human" | "ai", auto = false): { id: string; hash: string; number: number } {
     const { collection, endpoint } = input;
     const ep = this.writable(collection, endpoint);
     const root = this.core.o.workspaceRoot;
@@ -171,22 +307,132 @@ export class Payloads {
       // An agent may not overwrite a secret it was never shown.
       if (actor === "ai" && JSON.stringify(maskForAgent(old.request, secretNames(ep))) !== JSON.stringify(old.request)) throw new Error("This payload has secret fields. Save a new one without them, or ask the person to edit it.");
     }
-    const name = String(input.name ?? old?.name ?? "").trim();
+    const name = String(input.name ?? old?.name ?? "").trim();   // empty takes the name off: it then shows as its number
     const note = String(input.note ?? old?.note ?? "").trim();
     const tags = (input.tags ?? old?.tags ?? []) as string[];
     const id = old?.id ?? `${slugify(name).slice(0, 40).replace(/-+$/, "") || "payload"}-${randomBytes(3).toString("hex")}`;
     const data: Payload = {
-      schema_version: 1, id, name, ...(note ? { note } : {}), ...(Array.isArray(tags) && !tags.length ? {} : { tags }),
-      saved_by: old?.saved_by ?? actor, created_at: old?.created_at ?? now, updated_at: now, request,
+      schema_version: 1, id, number: old?.number ?? 1, ...(name ? { name } : {}), ...(note ? { note } : {}), ...(Array.isArray(tags) && !tags.length ? {} : { tags }),
+      saved_by: old?.saved_by ?? actor, ...(old?.example ? { example: true } : {}), created_at: old?.created_at ?? now, updated_at: now, request,
     };
     const problems = validate("payload", data);
     if (problems.length) throw new Error(problems.join("; "));
-    const text = stringify(data, { aliasDuplicateObjects: false });
-    if (text.length > MAX_PAYLOAD_BYTES) throw new Error(`A payload can be at most ${MAX_PAYLOAD_BYTES / 1024} KB.`);
-    mkdirSync(payloadDir(root, collection, endpoint), { recursive: true });
-    writeAtomic(payloadFile(root, collection, endpoint, id), text, "utf8");
-    this.core.audit.write({ type: old ? "payload_saved" : "payload_created", actor: actor === "ai" ? "agent" : "human", collection, endpoint, payload: id });
-    return { id, hash: hashOf(text) };
+    const store = () => {
+      const text = stringify(data, { aliasDuplicateObjects: false });
+      if (text.length > MAX_PAYLOAD_BYTES) throw new Error(`A payload can be at most ${MAX_PAYLOAD_BYTES / 1024} KB.`);
+      mkdirSync(payloadDir(root, collection, endpoint), { recursive: true });
+      writeAtomic(payloadFile(root, collection, endpoint, id), text, "utf8");
+      return text;
+    };
+    // Taken only once the payload is known to be good, and never from the input: nobody chooses a number.
+    const text = old?.number !== undefined ? store()
+      : withNewNumber(root, old || actor === "ai" || auto ? undefined : this.sentNumber(ep, collection, endpoint, request), (n) => { data.number = n; return store(); });
+    this.core.audit.write({ type: old ? "payload_saved" : "payload_created", actor: auto ? "system" : actor === "ai" ? "agent" : "human", collection, endpoint, payload: id });
+    return { id, hash: hashOf(text), number: data.number! };
+  }
+
+  /**
+   * The number of the history entry a new payload is made from, so saving from history keeps it. A copy of a saved payload is another
+   * payload and takes a new one. For a person only: for an AI it would tell which requests are in history.
+   */
+  private sentNumber(ep: Endpoint, collection: string, endpoint: string, request: PayloadRequest): number | undefined {
+    const root = this.core.o.workspaceRoot, form = isFormEndpoint(ep);
+    const hash = requestId(normalizeRequest(request, form));
+    if (readPayloads(root, collection, endpoint).payloads.some((p) => requestId(normalizeRequest(p.request, form)) === hash)) return undefined;
+    return readNumbers(historyDir(root, collection, endpoint))[hash];
+  }
+
+  private write(collection: string, endpoint: string, p: StoredPayload, example: boolean, actor: "human" | "system" = "human") {
+    const { hash: _, example: __, request, created_at, updated_at, ...head } = p;
+    const data: Payload = { ...head, ...(example ? { example: true } : {}), created_at, updated_at, request };
+    writeAtomic(payloadFile(this.core.o.workspaceRoot, collection, endpoint, p.id), stringify(data, { aliasDuplicateObjects: false }), "utf8");
+    this.core.audit.write({ type: "payload_saved", actor, collection, endpoint, payload: p.id });
+  }
+
+  /** Marks one payload as the endpoint's example (or takes the mark off). Only the mark changes: the date a payload was edited stays. */
+  humanSetExample(collection: string, endpoint: string, id: string, on: boolean): { ok: true } {
+    this.writable(collection, endpoint);
+    this.markExample(collection, endpoint, id, on, "human");
+    return { ok: true };
+  }
+
+  private markExample(collection: string, endpoint: string, id: string, on: boolean, actor: "human" | "system") {
+    const target = this.find(collection, endpoint, id);
+    for (const p of readPayloads(this.core.o.workspaceRoot, collection, endpoint).payloads) {
+      const want = on && p.id === target.id;
+      if (p.id === target.id ? !!p.example !== want : on && p.example) this.write(collection, endpoint, p, want, actor);
+    }
+  }
+
+  /** The stored example, as the docs (a person) or get_endpoint (an AI, secret fields blanked) show it in place of the file's. */
+  exampleRequest(collection: string, endpoint: string, forAgent: boolean): { id: string; name: string; request: PayloadRequest } | undefined {
+    const ep = this.core.ws().collections.find((c) => c.meta.name === collection)?.endpoints.find((x) => x.id === endpoint);
+    if (!ep || ep.role === "login") return undefined;
+    const p = examplePayload(this.core.o.workspaceRoot, collection, endpoint);
+    return p && { id: p.id, name: payloadLabel(p), request: forAgent ? (maskForAgent(p.request, secretNames(ep)) as PayloadRequest) : p.request };
+  }
+
+  /** Why an example written in an endpoint file cannot become a payload, if it cannot. */
+  private unmovable(example: object): string | undefined {
+    const keys = Object.keys(example);
+    const other = keys.find((k) => !REQUEST_PARTS.includes(k));
+    if (other || !keys.length) return `an example is not a request: it needs only ${REQUEST_PARTS.join(", ")}${other ? `, and has "${other}"` : ""}`;
+    const data = { schema_version: 1, id: "x", name: "x", saved_by: "human", created_at: new Date().toISOString(), updated_at: new Date().toISOString(), request: example };
+    const problems = validate("payload", data);
+    if (problems.length) return problems.join("; ");
+    const header = Object.keys((example as PayloadRequest).headers ?? {}).find((k) => CREDENTIAL_HEADERS.test(k));
+    if (header) return `it sends the credential header ${header}, which a payload cannot hold`;
+    return JSON.stringify(example).length > MAX_PAYLOAD_BYTES - 2048 ? "an example is too large for a payload" : undefined;
+  }
+
+  /**
+   * Moves the examples written in endpoint files into payloads and takes them out of the files, comments and everything else kept.
+   * The first becomes the example unless the endpoint already has one; one that a payload already holds is only taken out of the file.
+   * Login endpoints keep theirs: they have no payloads. An endpoint that cannot be moved whole is left as it is and reported.
+   * `dry_run` only counts. `auto` is apistack doing it on its own.
+   */
+  humanMoveExamples(o: { collection?: string; endpoint?: string; dry_run?: boolean }): MoveResult {
+    return this.moveExamples(o, false);
+  }
+
+  private moveExamples(o: { collection?: string; endpoint?: string; dry_run?: boolean }, auto: boolean): MoveResult {
+    const out: MoveResult = { endpoints: 0, examples: 0, skipped: [] };
+    const root = this.core.o.workspaceRoot, by = auto ? "system" : "human";
+    for (const c of this.core.ws().collections) {
+      if (o.collection && c.meta.name !== o.collection) continue;
+      for (const e of c.endpoints) {
+        if ((o.endpoint && e.id !== o.endpoint) || e.role === "login" || !e.examples?.length) continue;
+        const at = { collection: c.meta.name, endpoint: e.id };
+        const skip = (reason: string) => out.skipped.push({ ...at, reason });
+        const reason = e.examples.map((x) => this.unmovable(x)).find(Boolean);
+        if (reason) { skip(reason); continue; }
+        if (!o.dry_run) {
+          const form = isFormEndpoint(e);
+          const contentOf = (r: unknown) => requestId(normalizeRequest(r, form));
+          const made: string[] = [], ids: string[] = [];
+          const had = !!examplePayload(root, at.collection, at.endpoint);
+          const undo = () => { for (const id of made) unlinkSync(payloadFile(root, at.collection, at.endpoint, id)); };
+          try {
+            this.docs.examplesCut(at.collection, at.endpoint);   // asked first, so no number is spent on a file that cannot be cut
+            const known = new Map(readPayloads(root, at.collection, at.endpoint).payloads.map((p) => [contentOf(p.request), p.id]));
+            e.examples.forEach((request, i) => {
+              const content = contentOf(request);
+              let id = known.get(content);
+              if (!id) {
+                id = this.save({ ...at, name: e.examples!.length > 1 ? `Example ${i + 1}` : "Example", request }, "human", auto).id;
+                made.push(id); known.set(content, id);
+              }
+              ids.push(id);
+            });
+            this.docs.dropExamples(at.collection, at.endpoint, by);
+          } catch (err) { undo(); skip((err as Error).message); continue; }
+          if (!had) this.markExample(at.collection, at.endpoint, ids[0], true, by);
+        }
+        out.endpoints++; out.examples += e.examples.length;
+      }
+    }
+    if (!auto && !o.dry_run && out.endpoints) this.sayMoved(out.endpoints, { ...(o.collection ? { collection: o.collection } : {}), ...(o.endpoint ? { endpoint: o.endpoint } : {}) }, "human");
+    return out;
   }
 
   /** The file is moved to .trash, like other deletions here. */

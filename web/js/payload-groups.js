@@ -2,7 +2,7 @@
  * How the chips are grouped. Pure, so it is tested without a browser. A group is { label, oneDay, items }; `oneDay` says the header
  * names a single day, so the chips under it need only the time.
  */
-import { dayOf, shortDate } from "./payload-days.js";
+import { dayOf, shortDate, kindOf } from "./payload-days.js";
 
 export const GROUP_BY = [["none", "No group", "byNone"], ["date", "Date", "byDate"], ["type", "Type", "byType"], ["status", "Status", "byStatus"]];   // id, name, icon
 export const PERIOD = 20;   // older than this week: a period holds this many, and more when its last day needs them
@@ -44,23 +44,23 @@ function periods(older, thisYear) {
 function byDate(chips, now) {
   const back = (n) => dayOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
   const today = back(0), yesterday = back(1), week = back(now.getDay());   // weeks start on Sunday, like the calendar
-  const dated = chips.filter((it) => it.kind !== "example" && sentAt(it));
+  const dated = chips.filter((it) => kindOf(it) !== "example" && sentAt(it));
   const day = (it) => dayOf(sentAt(it));
   const near = (label, fit, oneDay) => ({ label, oneDay, items: dated.filter(fit).sort(byRun) });
   return [
-    { label: "Examples", items: chips.filter((it) => it.kind === "example") },
+    { label: "Examples", items: chips.filter((it) => kindOf(it) === "example") },
     near("Today", (it) => day(it) >= today, true),
     near("Yesterday", (it) => day(it) === yesterday, true),
     near("This week", (it) => day(it) >= week && day(it) < yesterday, false),
     ...periods(dated.filter((it) => day(it) < week && day(it) < yesterday), now.getFullYear()),
-    { label: "User, not run yet", items: chips.filter((it) => it.kind !== "example" && !sentAt(it)).sort(newest) },
+    { label: "User, not run yet", items: chips.filter((it) => kindOf(it) !== "example" && !sentAt(it)).sort(newest) },
   ];
 }
 
 /** `chips` come in the order the ungrouped list shows them. */
 export function groupChips(chips, by, now = new Date()) {
   const groups = by === "date" ? byDate(chips, now)
-    : by === "type" ? TYPES.map(([kind, label]) => ({ label, items: chips.filter((it) => it.kind === kind).sort(newest) }))
+    : by === "type" ? TYPES.map(([kind, label]) => ({ label, items: chips.filter((it) => kindOf(it) === kind).sort(newest) }))
     : by === "status" ? STATUSES.map((label) => ({ label, items: chips.filter((it) => status(it) === label).sort(newest) }))
     : [{ label: "", items: chips }];
   return groups.filter((g) => g.items.length);

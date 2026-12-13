@@ -15,6 +15,7 @@ export function attachWatchTools(editor, { root, collection, endpoint, env, sugg
   const dismissed = new Set();
   const addr = (leaf) => ({ collection, endpoint, env, root, path: root === "response" ? "$.body" + leaf.path.slice(1) : leaf.path });
   const REQ = /^\$\.(path_params|query|body)(?=$|[.\[])/;
+  const SECRET = /pass(word|wd)?|token|secret|authorization|api[-_]?key|cookie|credential|session/i;
   let shown = [];   // { leaf, sug } currently drawn
 
   const draw = () => {
@@ -32,7 +33,7 @@ export function attachWatchTools(editor, { root, collection, endpoint, env, sugg
       let sug = vr ?? (slot ? W.suggestionFor(slot) : null);
       if (sug && !V.isDynamic(sug.kind) && sug.kind !== undefined && W.fmtValue(sug.value) === W.fmtValue(l.value)) sug = null;
       else if (sug && !vr && W.fmtValue(sug.value) === W.fmtValue(l.value)) sug = null;   // already that value: nothing to suggest
-      const active = root === "response" && (l.line === hover || l.line === caret || l.line === tapped);
+      const active = l.line === hover || l.line === caret || l.line === tapped;
       if (!sug && !active) continue;
       if (done.has(l.line)) continue;
       const c = editor.coordsAt(editor.lineEnd(l.to));
@@ -49,7 +50,7 @@ export function attachWatchTools(editor, { root, collection, endpoint, env, sugg
           el("button", { type: "button", class: "ed-sug-use", onmousedown: (e) => e.preventDefault(), onclick: () => (isVar ? V.use(sug) : W.use(sug)) }, "Use")));
         shown.push({ leaf: l, sug, isVar, empty: l.value === null || l.value === "" });
       }
-      if (active) {
+      if (active && !(root === "request" && SECRET.test(l.path))) {   // the server refuses these: no button that only ends in an error
         const a = addr(l), have = W.find(a);
         const on = !!have;
         kids.push(el("button", { type: "button", class: "ed-eye", "aria-pressed": String(on), title: on ? `Stop watching ${l.path.replace(/^\$\./, "")}` : `Watch ${l.path.replace(/^\$\./, "")}`, "aria-label": on ? "Stop watching this value" : "Watch this value",

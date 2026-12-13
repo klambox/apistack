@@ -35,7 +35,7 @@ export class Service {
     const docs = new DocsEditing(core);
     const collections = new Collections(core, auth);
     const feedback = new Feedback(core);
-    const payloads = new Payloads(core);
+    const payloads = new Payloads(core, docs);
     this.audit = core.audit;
     this.parts = { core, reading, inbox, learning, runs, approvals, auth, docs, collections, feedback, payloads };
   }
@@ -92,6 +92,13 @@ export class Service {
   humanSaveFeedback(...a: Parameters<Feedback["humanSaveFeedback"]>): ReturnType<Feedback["humanSaveFeedback"]> { return this.parts.feedback.humanSaveFeedback(...a); }
   humanDeleteFeedback(...a: Parameters<Feedback["humanDeleteFeedback"]>): ReturnType<Feedback["humanDeleteFeedback"]> { return this.parts.feedback.humanDeleteFeedback(...a); }
   humanPayloads(...a: Parameters<Payloads["humanPayloads"]>): ReturnType<Payloads["humanPayloads"]> { return this.parts.payloads.humanPayloads(...a); }
+  humanRenumberPayload(...a: Parameters<Payloads["humanRenumberPayload"]>): ReturnType<Payloads["humanRenumberPayload"]> { return this.parts.payloads.humanRenumberPayload(...a); }
+  humanPayloadMarks(...a: Parameters<Payloads["humanPayloadMarks"]>): ReturnType<Payloads["humanPayloadMarks"]> { return this.parts.payloads.humanPayloadMarks(...a); }
+  humanMatchPayload(...a: Parameters<Payloads["humanMatchPayload"]>): ReturnType<Payloads["humanMatchPayload"]> { return this.parts.payloads.humanMatchPayload(...a); }
+  humanSetExample(...a: Parameters<Payloads["humanSetExample"]>): ReturnType<Payloads["humanSetExample"]> { return this.parts.payloads.humanSetExample(...a); }
+  humanMoveExamples(...a: Parameters<Payloads["humanMoveExamples"]>): ReturnType<Payloads["humanMoveExamples"]> { return this.parts.payloads.humanMoveExamples(...a); }
+  exampleRequest(...a: Parameters<Payloads["exampleRequest"]>): ReturnType<Payloads["exampleRequest"]> { return this.parts.payloads.exampleRequest(...a); }
+  humanHistoryResponse(...a: Parameters<Payloads["humanHistoryResponse"]>): ReturnType<Payloads["humanHistoryResponse"]> { return this.parts.payloads.humanHistoryResponse(...a); }
   humanDeleteHistory(...a: Parameters<Payloads["humanDeleteHistory"]>): ReturnType<Payloads["humanDeleteHistory"]> { return this.parts.payloads.humanDeleteHistory(...a); }
   humanPayloadScope(...a: Parameters<Payloads["humanPayloadScope"]>): ReturnType<Payloads["humanPayloadScope"]> { return this.parts.payloads.humanPayloadScope(...a); }
   humanPayloadIndex(): ReturnType<Payloads["humanPayloadIndex"]> { return this.parts.payloads.humanPayloadIndex(); }

@@ -71,7 +71,7 @@ describe("MCP server", () => {
     expect(runs.length).toBeGreaterThan(0);
     for (const r of seen) { expect((r as { isError?: boolean }).isError).toBeFalsy(); expect(text(r)).not.toContain("only-history-has-this"); }
     const recent = text(await client.callTool({ name: "recent_changes", arguments: {} }));
-    expect(JSON.parse(recent).changes).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "payload", name: "From MCP", by: "agent" }), expect.objectContaining({ kind: "payload", name: "Has a secret", by: "human" })]));
+    expect(JSON.parse(recent).changes).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "payload", name: "#1 From MCP", by: "agent" }), expect.objectContaining({ kind: "payload", name: "#2 Has a secret", by: "human" })]));
     for (const secret of ["do-not-show", "only-history-has-this", PASSWORD]) expect(recent).not.toContain(secret);
   });
 });

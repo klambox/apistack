@@ -14,7 +14,7 @@ import { VaultSecretStore } from "../core/vault.js";
 import type { RunInput } from "../core/runner.js";
 import { loadUiPrefs, saveUiPrefs } from "../core/ui-prefs.js";
 import { cleanVariable, listVariables, removeVariable, saveVariable, valueOf, isDynamic } from "../core/variables.js";
-import { addWatch, clearWatches, listWatches, recordRun, removeWatch, setPinned } from "../core/watch.js";
+import { addWatch, clearWatches, declaredSecret, listWatches, recordRun, removeWatch, setPinned } from "../core/watch.js";
 import { loadSettings, saveSettings, rememberWorkspace, vaultFile } from "../core/config.js";
 import { canonicalWorkspace } from "../core/workspace-key.js";
 import { mkdirSync, readdirSync } from "node:fs";
@@ -191,11 +191,14 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "POST /api/agent/feedback": { const b = await readJson(req); return send(200, await service.writeFeedback(b)); }
           case "GET /api/agent/releases": return send(200, releasesSince(q("since") || undefined));
           case "GET /api/agent/endpoints": return send(200, service.listEndpoints(q("collection") || undefined));
-          case "GET /api/agent/endpoint": { const e = service.getEndpoint(q("collection"), q("id")); return e ? send(200, { card: e.card, endpoint: e.endpoint }) : send(404, { error: "not found" }); }
+          case "GET /api/agent/endpoint": { const e = service.getEndpoint(q("collection"), q("id")); if (!e) return send(404, { error: "not found" });
+            // An example kept as a payload stands in for the ones written in the file.
+            const ex = service.exampleRequest(q("collection"), q("id"), true);
+            return send(200, { card: e.card, endpoint: ex ? { ...e.endpoint, examples: [ex.request] } : e.endpoint }); }
           case "GET /api/agent/search": return send(200, service.searchEndpoints(q("q")));
           case "GET /api/agent/flows": return send(200, service.listFlows());
           case "GET /api/agent/payloads": return send(200, service.agentListPayloads(q("collection"), q("endpoint")));
-          case "GET /api/agent/payload": return send(200, service.agentGetPayload(q("collection"), q("endpoint"), q("id")));
+          case "GET /api/agent/payload": return send(200, service.agentGetPayload(q("collection"), q("endpoint"), q("id"), q("number") ? Number(q("number")) : undefined));
           case "POST /api/agent/payload": { const b = await readJson(req); return send(200, service.agentSavePayload({ ...b, collection: str(b.collection, "collection"), endpoint: str(b.endpoint, "endpoint") })); }
           case "GET /api/agent/recent": return send(200, service.recentChanges({ since: q("since") || undefined, limit: q("limit") ? Number(q("limit")) : undefined }));
           case "GET /api/agent/inbox": return send(200, service.inboxList(q("all") === "1"));
@@ -308,15 +311,26 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "GET /api/ui/collections": return send(200, await service.uiCollections());
           case "GET /api/ui/payload-scope": return send(200, service.humanPayloadScope(q("collection"), q("folder")));
           case "GET /api/ui/payload-index": return send(200, service.humanPayloadIndex());
+          case "GET /api/ui/payload/marks": return send(200, service.humanPayloadMarks(q("collection"), q("endpoint")));
           case "GET /api/ui/payloads": return send(200, service.humanPayloads(q("collection"), q("endpoint")));
+          case "GET /api/ui/history/response": return send(200, service.humanHistoryResponse(q("collection"), q("endpoint"), q("id")));
           case "POST /api/ui/history/delete": { const b = await readJson(req); return send(200, service.humanDeleteHistory(str(b.collection, "collection"), str(b.endpoint, "endpoint"), str(b.id, "id"))); }
           case "POST /api/ui/history-keep": { const b = await readJson(req); return send(200, service.humanSaveHistoryKeep(Number(b.days))); }
           case "POST /api/ui/payload/save": { const b = await readJson(req); return send(200, service.humanSavePayload({ ...b, collection: str(b.collection, "collection"), endpoint: str(b.endpoint, "endpoint") })); }
+          case "POST /api/ui/payload/match": { const b = await readJson(req); return send(200, service.humanMatchPayload(str(b.collection, "collection"), str(b.endpoint, "endpoint"), b.request)); }
+          case "POST /api/ui/payload/renumber": { const b = await readJson(req); return send(200, service.humanRenumberPayload(str(b.collection, "collection"), str(b.endpoint, "endpoint"), str(b.id, "id"))); }
+          case "POST /api/ui/payload/example": { const b = await readJson(req); return send(200, service.humanSetExample(str(b.collection, "collection"), str(b.endpoint, "endpoint"), str(b.id, "id"), b.on !== false)); }
+          case "POST /api/ui/examples/move": {
+            const b = await readJson(req);
+            return send(200, service.humanMoveExamples({ collection: typeof b.collection === "string" ? b.collection : undefined, endpoint: typeof b.endpoint === "string" ? b.endpoint : undefined, dry_run: b.dry_run === true }));
+          }
           case "POST /api/ui/payload/delete": { const b = await readJson(req); return send(200, service.humanDeletePayload(str(b.collection, "collection"), str(b.endpoint, "endpoint"), str(b.id, "id"))); }
           case "GET /api/ui/endpoint": {
             const e = service.getEndpoint(q("collection"), q("id"));
             if (!e) return send(404, { error: "not found" });
-            return send(200, { endpoint: e.endpoint, ...(e.raw === e.endpoint ? {} : { raw: e.raw }), ...service.endpointSource(q("collection"), q("id")) });
+            const ex = service.exampleRequest(q("collection"), q("id"), false);
+            const endpoint = ex ? { ...e.endpoint, examples: [ex.request] } : e.endpoint;   // `raw` stays what the file says
+            return send(200, { endpoint, ...(e.raw === endpoint ? {} : { raw: e.raw }), ...(ex ? { example_payload: { id: ex.id, name: ex.name } } : {}), ...service.endpointSource(q("collection"), q("id")) });
           }
           case "POST /api/ui/endpoint/save": { const b = await readJson(req); return send(200, service.humanSaveEndpoint(str(b.collection, "collection"), b.endpoint, str(b.base_hash, "base_hash"))); }
           case "POST /api/ui/endpoint/patch": {
@@ -426,6 +440,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             const b = await readJson(req);
             const collection = str(b.collection, "collection"), endpoint = str(b.endpoint, "endpoint"), env = str(b.env, "env");
             if (!service.knows(collection, endpoint, env)) throw new HttpError(404, "Unknown endpoint or environment");
+            const def = service.ws().collections.find((c) => c.meta.name === collection)?.endpoints.find((e) => e.id === endpoint);
+            if (b.root === "request" && typeof b.path === "string" && declaredSecret(def?.request, b.path)) throw new HttpError(400, "A field declared as a secret cannot be watched");
             const last = service.latestHumanRun(collection, endpoint, env);
             try { return send(200, addWatch(opts.workspace, { collection, endpoint, env, root: b.root, path: b.path }, last ? { input: last.input, body: last.body, status: last.status, at: last.at, run: last.id } : undefined)); }
             catch (e) { throw new HttpError(400, (e as Error).message); }

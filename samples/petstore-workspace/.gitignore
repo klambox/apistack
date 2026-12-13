@@ -1,3 +1,6 @@
 # apistack: requests exactly as sent, which may hold passwords
 history/
 .trash/*/history/
+# apistack: the number counter of this machine and its lock
+.apistack-seq
+.apistack-seq.lock*

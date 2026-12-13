@@ -11,7 +11,7 @@ import { attachWatchTools } from "./watch-editor.js";
 import * as Watch from "./watch.js";
 import { runsFor, addRun, dropRun, onRunsCleared } from "./history.js";
 import { renderSchema } from "./schema.js";
-import { renderPayloads } from "./payloads.js";
+import { renderPayloads, showPayload } from "./payloads.js";
 
 const MARKS = ["human_verified", "do_not_modify", "needs_review"];
 const TABS = [["docs", "Docs"], ["schema", "Schema"]];
@@ -141,7 +141,7 @@ function renderDocs(inner, { collection, data, reloadPage, setActions, ctx }) {
   const ep = data.endpoint;
   // ep has every $ref followed (the run form and tables use it); the edit boxes and the dirty check use rawEp, as written in the file, so Save never writes a shared schema into the endpoint.
   const rawEp = data.raw ?? ep;
-  const runner = createRunner({ collection, ep });
+  const runner = createRunner({ collection, ep, onExample: () => reloadPage(), onOpen: showPayload });   // the Example tool and the hint follow the new one
   const runKey = `${collection}/${ep.id}/${runner.env}`;
   const runs = runsFor(runKey);
   let editing = false, exDefault = null, E = {}, sel = runs.length ? `run:${runs[runs.length - 1].id}` : null, running = false;
@@ -266,6 +266,11 @@ function renderDocs(inner, { collection, data, reloadPage, setActions, ctx }) {
     draw: (mode) => {
       if (editing) {
         E.request = jsonBox("Request: path_params, query, headers, body (with JSON Schema)", rawEp.request, "Leave empty for none.");
+        // An example is a saved payload, set in Payloads or with Save as. A login endpoint has no payloads, so its stay here.
+        if (rawEp.role !== "login") {
+          E.examples = null; exDefault = null;
+          return [E.request.node, el("div", { class: "hint" }, data.example_payload ? `The example is the saved payload "${data.example_payload.name}". Edit it in Payloads.` : "No example yet. Set one in Payloads, or with Save as in the Payload tools when you are not editing.")];
+        }
         // Start from what View shows, so editing never begins with an empty box. An untouched default is not written back (see buildPatch).
         const saved = ep.examples;
         const setEx = (v) => E.examples.ed.set(JSON.stringify(v, null, 2));

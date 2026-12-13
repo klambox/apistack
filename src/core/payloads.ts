@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { validate } from "./schemas.js";
+import { duplicateNumbers } from "./sequence.js";
 import { ensureGitignore, historyDir, normalizeRequest, prune, pruneAllHistory, requestId, runCounts } from "./history.js";
 import { COLLECTION_NAME, ENDPOINT_ID, hashOf } from "./service/shared.js";
 
@@ -11,8 +12,8 @@ import { COLLECTION_NAME, ENDPOINT_ID, hashOf } from "./service/shared.js";
  */
 export interface PayloadRequest { path_params?: Record<string, unknown>; query?: Record<string, unknown>; headers?: Record<string, string>; body?: unknown }
 export interface Payload {
-  schema_version: 1; id: string; name: string; note?: string; tags?: string[];
-  saved_by: "human" | "ai"; created_at: string; updated_at: string; request: PayloadRequest;
+  schema_version: 1; id: string; number?: number; name?: string; note?: string; tags?: string[];
+  saved_by: "human" | "ai"; example?: boolean; created_at: string; updated_at: string; request: PayloadRequest;
 }
 export type StoredPayload = Payload & { hash: string };
 
@@ -48,8 +49,13 @@ export function readPayloads(root: string, collection: string, endpoint: string)
       payloads.push({ ...data, hash: hashOf(text) });
     } catch (e) { problems.push(`${label}: ${(e as Error).message}`); }
   }
-  payloads.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || a.name.localeCompare(b.name));
+  payloads.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || (a.name ?? "").localeCompare(b.name ?? "") || (a.number ?? 0) - (b.number ?? 0));
   return { payloads, problems };
+}
+
+/** The payload marked as the endpoint's example. Two marks come from hand edits or from two machines before a merge: the newest wins. */
+export function examplePayload(root: string, collection: string, endpoint: string): StoredPayload | undefined {
+  return readPayloads(root, collection, endpoint).payloads.find((p) => p.example);
 }
 
 /** How many payload files each "collection/endpoint" has. Counts files only: nothing is parsed. */
@@ -70,7 +76,7 @@ export function payloadCounts(root: string): Record<string, number> {
 
 /**
  * How many chips the Payloads tab draws for an endpoint: saved payloads, history entries and the file's examples. A history entry a
- * saved payload matches stands for the run before the latest, so it needs two runs to have a chip of its own.
+ * saved payload matches is that payload, so it has no chip of its own.
  * The page asks every few seconds, so the answer is kept until a file behind it changes (or the day does, as entries age out).
  */
 export function chipCount(root: string, collection: string, endpoint: string, o: { examples: number; form: boolean; keepDays: number }): number {
@@ -84,7 +90,7 @@ export function chipCount(root: string, collection: string, endpoint: string, o:
   if (hit?.key === key) return hit.n;
   const saved = names.length ? readPayloads(root, collection, endpoint).payloads : [];
   const taken = new Set(saved.map((p) => requestId(normalizeRequest(p.request, o.form))));
-  const history = [...runCounts(root, collection, endpoint, o.keepDays)].filter(([id, runs]) => runs > (taken.has(id) ? 1 : 0)).length;
+  const history = [...runCounts(root, collection, endpoint, o.keepDays).keys()].filter((id) => !taken.has(id)).length;
   const n = saved.length + history + o.examples;
   counted.set(dir, { key, n });
   return n;
@@ -143,8 +149,15 @@ export function cleanUp(root: string, keepDays: number): void {
 
 /** Everything that does not load, across the workspace, for `apistack info`. */
 export function payloadProblems(root: string): string[] {
-  return Object.keys(payloadCounts(root)).flatMap((k) => { const [c, e] = k.split("/"); return readPayloads(root, c, e).problems; });
+  return [...Object.keys(payloadCounts(root)).flatMap((k) => { const [c, e] = k.split("/"); return readPayloads(root, c, e).problems; }),
+    ...[...duplicateNumbers(root)].map(([n, files]) => `#${n} is held by ${files.length} payloads: ${files.map((f) => relative(root, f).split(sep).join("/")).join(", ")}. Renumber the newer one in Payloads.`)];
 }
+
+/** How a payload is named wherever it is shown: its number, then the name if it has one. */
+export const payloadLabel = (p: { number?: unknown; name?: unknown; id?: unknown }): string => {
+  const name = typeof p.name === "string" ? p.name.trim() : "";
+  return typeof p.number === "number" ? (name ? `#${p.number} ${name}` : `#${p.number}`) : name || String(p.id ?? "");
+};
 
 export const trashStamp = () => new Date().toISOString().replace(/[:.]/g, "-");
 

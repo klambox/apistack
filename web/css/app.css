@@ -316,6 +316,30 @@ table.t td.n, table.t th.n { text-align:right }
 .pop > .list { padding:6px 12px; overflow:auto; overscroll-behavior:contain }
 .item { padding:8px 0; border-top:1px solid var(--border); display:grid; gap:4px }
 .item:first-child { border-top:0 }
+/* The change log. A fixed height, so it is roomy and does not resize with what is in it. */
+.pop.logpop { bottom:12px; max-height:none }   /* from under its button down, as far from the foot of the window as the cards of the page */
+.pop > .head + .list { min-height:0; flex:1 1 auto }
+.pop.logpop > .list { padding:0 12px 12px }
+/* Three columns are shared by the day headings and the rows: time, the line, the change. */
+.log-day, .log-row { --log-time:calc(40px * var(--fs)); display:grid; column-gap:10px; align-items:center; width:100%; padding:7px 8px }
+.log-day { position:sticky; top:0; z-index:1; background:var(--panel); grid-template-columns:var(--log-time) 14px auto 1fr; margin:0; padding-block:10px 6px; border:1px solid transparent; font-size:calc(13px * var(--fs)); font-weight:600 }
+.log-day > .log-node { grid-column:2 }
+.log-day > .hint { font-weight:400 }
+.log-row { grid-template-columns:var(--log-time) 14px minmax(0,1fr) auto; row-gap:2px; min-height:44px; text-align:left; border:1px solid transparent; border-radius:6px }
+.log-time { grid-area:1 / 1; justify-self:end; font-family:var(--font-mono); font-size:calc(11px * var(--fs)); color:var(--muted) }
+.log-row > .log-node { grid-area:1 / 2 / span 2 / auto }
+.log-title { grid-area:1 / 3 } .log-row > .chip { grid-area:1 / 4; justify-self:end }
+.log-sub { grid-area:2 / 3 } .log-by { grid-area:2 / 4; justify-self:end }
+/* The line is drawn piece by piece and overlaps each row's padding and border, so it reads as one. */
+.log-node { position:relative; align-self:stretch; min-height:14px }
+.log-node::before { content:""; position:absolute; left:6px; top:-11px; bottom:-9px; width:2px; background:var(--border) }
+.log-node::after { content:""; position:absolute; left:3px; top:calc(.75em - 3px); width:8px; height:8px; border-radius:50%; background:var(--muted) }
+.log-day > .log-node::after { left:0; top:calc(50% - 7px); width:14px; height:14px; border:2px solid var(--muted); background:var(--panel) }
+.log-group:first-child > .log-day > .log-node::before { top:50% }
+.log-group:last-of-type > .log-row:last-child > .log-node::before { bottom:calc(100% - .75em) }
+button.log-row { color:var(--text); background:transparent; font-weight:400 }
+button.log-row:active { transform:none; filter:none; background:var(--code-bg) }
+@media (hover:hover) { button.log-row:hover { transform:none; filter:none; background:var(--code-bg) } }
 .overlay { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:60; display:grid; place-items:center }
 .modal { width:480px; max-width:calc(100vw - 40px); background:var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:0 10px 40px rgba(0,0,0,.4); display:flex; flex-direction:column }
 .modal .mh { padding:14px 16px; border-bottom:1px solid var(--border); font-size:calc(15px * var(--fs)); font-weight:600 }
@@ -381,7 +405,14 @@ table.t td.n, table.t th.n { text-align:right }
 .ed-expand svg { transform:rotate(180deg) }
 :root[data-editor-labels="1"] .ed-expand svg { transform:none }
 @media (hover:none) { .ed-btn { height:34px; min-width:34px } }
-.cm-host.ro .edit-only { display:none }
+/* On a phone the tools take the whole width of the box, so none of them is pushed out of sight. */
+@media (max-width:420px) { .ed-tools { right:4px; max-width:calc(100% - 8px); gap:0 } .ed-btn { padding:0 2px } .ed-grp { gap:0 } .ed-grp:not(:last-child) { padding-right:1px; margin-right:1px } }
+/* The switch for button names gives its place up there: with it the last tool, Find, would be out of sight. It stays while names are on. */
+@media (max-width:420px) { :root:not([data-editor-labels="1"]) .ed-expand { display:none } }
+.cm-host.ro .edit-only, .cm-host.ro .ed-grp.all-edit { display:none }
+/* The line is on the right of every section but the last, so a section that is hidden takes its line with it. */
+.ed-grp { display:flex; flex:none; align-items:center; gap:1px }
+.ed-grp:not(:last-child) { padding-right:3px; margin-right:2px; border-right:1px solid var(--border) }
 .ed-status { padding:3px 10px 4px; border-top:1px solid var(--border); background:var(--code-bg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .row.nowrap { flex-wrap:nowrap }
 .ep-head { flex-wrap:wrap; row-gap:4px }
@@ -445,6 +476,12 @@ table.t td.n, table.t th.n { text-align:right }
 .ed-status { display:flex; align-items:center; gap:10px }
 .ed-status-text { flex:1 }
 .ed-status.ed-status-err { color:var(--fail) }
+/* The name of the kept request the editor holds; a press opens it. */
+.ed-match { flex:none; height:auto; min-height:0; padding:0 2px; border:0; background:transparent; color:var(--muted); font-size:inherit; transform:none !important; filter:none !important }
+.ed-match:focus-visible { color:var(--accent) }
+@media (hover:hover) { .ed-match:hover { color:var(--accent); text-decoration:underline } }
+@media (pointer:coarse) { .ed-match { min-height:34px; padding:0 8px } }
+.ed-match-row { justify-content:flex-end }
 .ed-status-extra { display:flex; align-items:center; gap:6px; flex:none; max-width:70%; overflow-x:auto; scrollbar-width:none }
 .ed-status-extra::-webkit-scrollbar { display:none }
 .ed-status button.ghost { padding:1px 6px; font-size:calc(11.5px * var(--fs)) }
@@ -651,6 +688,7 @@ input[type="range"].rng:focus-visible::-moz-range-thumb { box-shadow:0 0 0 3px c
 .pm-item { display:flex; width:100%; text-align:left; border:0; background:transparent; border-radius:5px; padding:6px 10px; font-size:calc(12.5px * var(--fs)); transform:none !important; filter:none !important }
 .pm-item:hover, .pm-item:focus-visible { background:var(--code-bg); box-shadow:none }
 .pm-item.danger { color:var(--fail) }
+.pm-item:disabled { opacity:.4; cursor:default; background:transparent }
 .pm-sep { height:1px; background:var(--border); margin:4px 2px }
 
 /* over a JSON editor: the eye, the suggestion and the ring that marks where a value went */
@@ -734,7 +772,16 @@ button.icon.act { width:24px; min-width:24px; height:24px; min-height:24px; opac
 /* ---- the Payloads tab (payloads.js). In its mode the left panel is split: the endpoints above, the payloads of the chosen one below. ---- */
 aside.side:not(.payload-mode) .pl-only { display:none }
 /* Adding, pinning, menus and drag belong to the docs; here the panel only chooses. */
-.payload-mode :is(.ws-row button, .ovl, .act, .grip) { display:none }
+.payload-mode :is(.ws-row > button, .ovl, .act, .grip) { display:none }
+/* In Payloads the workspace row holds the kinds to show; the name stays only to say something is wrong. */
+.payload-mode .ws-name:not(.bad), .payload-mode .ws-name.bad ~ .pl-filter { display:none }
+.pl-filter { display:flex; flex:1; min-width:0; gap:4px; overflow-x:auto; overscroll-behavior:contain; touch-action:pan-x; scrollbar-width:none }
+.pl-filter::-webkit-scrollbar { display:none }
+.pl-filter button { flex:none; min-height:26px; padding:0 8px; border-radius:13px; font-size:calc(11px * var(--fs)); background:transparent; color:var(--muted); transform:none; filter:none }
+.pl-filter button[aria-pressed="true"] { border-color:var(--accent); color:var(--text) }
+.pl-filter button:disabled { opacity:.4; cursor:default }
+@media (hover:hover) { .pl-filter button:hover:not(:disabled) { color:var(--text); transform:none; filter:none } }
+@media (pointer:coarse) { .pl-filter button { min-height:34px } }
 .pl-row { display:flex; align-items:center; flex:none; border-bottom:1px solid var(--border); padding-right:6px }
 .pl-h { flex:1; min-width:0; justify-content:flex-start; gap:6px; border:0; background:transparent; border-radius:0; padding:7px 10px; min-height:34px; text-transform:uppercase; letter-spacing:.03em; font-size:calc(11px * var(--fs)); color:var(--muted); transform:none !important; filter:none !important }
 .pl-h[aria-expanded="true"] { color:var(--text) }
@@ -767,6 +814,11 @@ aside.side:not(.payload-mode) .pl-only { display:none }
 /* List: a row each, with the time and the answer in columns that line up. */
 .pl-flow[data-view="list"] .pl-group { flex-direction:column; flex-wrap:nowrap; gap:3px }
 .pl-flow[data-view="list"] .pl-chip[data-id] { width:100%; gap:6px }
+/* Numbers only: equal columns in every row and group. A last row with fewer keeps the size, a full one lines up with those above. */
+.pl-flow[data-view="compact"][data-ids="only"] .pl-group { display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(var(--id-w, 3ch) + 30px), 1fr)) }
+.pl-flow[data-view="compact"][data-ids="only"] .pl-chip[data-id], .pl-flow[data-view="compact"][data-ids="only"] .pl-chip.add { justify-content:center; padding-inline:4px; width:100% }
+.pl-chip .pl-nm.none { color:var(--muted) }
+.pl-tip { gap:2px; z-index:120 }
 .pl-chip .pl-nm { flex:1; min-width:0; text-align:left }
 .pl-chip .pl-when, .pl-chip .pl-code { flex:none; font-family:var(--font-mono); font-size:calc(10.5px * var(--fs)); color:var(--muted); white-space:nowrap }
 .pl-chip .pl-code { width:4ch; text-align:right; color:inherit }
@@ -792,20 +844,52 @@ aside.side:not(.payload-mode) .pl-only { display:none }
 .pl-body { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; gap:12px; padding:12px; overflow:auto }
 .pl-card { border:1px solid var(--border); border-radius:8px; background:var(--panel) }
 .pl-view { flex:1; min-height:320px; display:flex; flex-direction:column; gap:8px; padding:12px }
-.pl-vhead { gap:8px; min-width:0 }
-.pl-vhead > b { min-width:0 }
-.pl-vhead .hint { min-width:0 }
+/* Two lines of a fixed height, so going from one payload to another, or into editing, moves nothing below. */
+.pl-vhead { display:flex; flex-direction:column; gap:4px; min-width:0 }
+.pl-vtop, .pl-vsub { gap:8px; min-width:0; flex-wrap:nowrap }
+.pl-vtop { min-height:34px } .pl-vsub { min-height:26px }
+.pl-vhead .hint, .pl-vhead .pl-title { min-width:0 }
+.pl-id { flex:none; min-width:7ch; height:26px; display:inline-flex; align-items:center; justify-content:center; padding:0 8px; border:1px solid var(--border); border-radius:5px; background:var(--code-bg); color:var(--text); font-family:var(--font-mono); font-size:calc(12.5px * var(--fs)); font-variant-numeric:tabular-nums; transform:none !important; filter:none !important }
+@media (hover:hover) { button.pl-id:hover { border-color:var(--accent) } }
+.pl-id.none { color:var(--muted); border-style:dashed; background:transparent }
+.pl-kind { flex:none; display:inline-flex; align-items:center; gap:4px; color:var(--muted); font-size:calc(11.5px * var(--fs)); white-space:nowrap }
+.pl-kind .ic { width:13px; height:13px }
+.pl-vsub .pl-move { min-height:24px; padding:0 8px }
+.pl-vsub .pl-move.warn { border-color:var(--warning); color:var(--warning) }
+@media (pointer:coarse) { .pl-id { height:34px } }
+/* On a narrow page the kind keeps its icon and gives its word's room to the name. */
+@media (max-width:520px) {
+  .pl-kind > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  /* The actions take a row of their own, reading and editing alike: the name keeps its width and nothing moves between the two. */
+  .pl-vtop { flex-wrap:wrap; row-gap:4px }
+  .pl-vtop > .grow { display:none }
+  .pl-vtop > .pl-title, .pl-vtop > .pl-name { flex:1 1 0; max-width:none }
+  .pl-vtop > .pl-acts.ep-actions { flex:1 0 100%; min-height:34px }
+}
 .pl-acts.ep-actions { flex:none; gap:6px; justify-content:flex-end; margin:0 }
-.pl-name { width:min(360px, 100%) }
+.pl-acts button.pl-move { border:1px solid var(--border); background:var(--panel); color:var(--text) }
+.pl-name { flex:1 1 0; min-width:0; max-width:360px }
 .pl-editor { flex:1; min-height:160px; display:flex; flex-direction:column }
 .pl-editor > * { flex:1; min-height:0; display:flex; flex-direction:column }
 .pl-editor .cm-editor { flex:1; min-height:0; max-height:none }   /* fills the card, the status line sits at the bottom */
+/* the answer under the payload: a fixed height, so the page does not jump while it is fetched or another chip is picked */
+.pl-res { flex:none; padding:4px 12px 4px }
+.pl-res-head { gap:8px; min-width:0; flex-wrap:nowrap }
+.pl-res-head > .pl-h { flex:none; width:auto }
+.pl-res-about { gap:8px; min-width:0; flex-wrap:nowrap }
+.pl-res-about .hint { min-width:0 }
+.pl-res-body { flex:none; height:260px; margin:4px 0 8px }
 .pl-st.good { color:var(--ok); border-color:var(--ok) } .pl-st.warn { color:var(--warning); border-color:var(--warning) } .pl-st.bad { color:var(--fail); border-color:var(--fail) }
 .pl-runs { display:grid; grid-template-columns:repeat(4, max-content); gap:2px 14px; font-size:12px; font-variant-numeric:tabular-nums }
 .pl-runs .st.good { color:var(--ok) } .pl-runs .st.warn { color:var(--warning) } .pl-runs .st.bad { color:var(--fail) }
 .pl-earlier { grid-column:1 / -1 }
 .pl-what { display:inline-flex; align-items:center; gap:6px; flex:none; min-width:0; max-width:45%; white-space:nowrap; overflow:hidden }
-.pl-save { display:inline-flex; width:112px; flex:none }
+/* A button in two parts moves as one: each half lifting on its own pulls them apart. */
+.pl-save { display:inline-flex; width:112px; flex:none; transition:transform .08s ease }
+.pl-save > button { transform:none !important }
+@media (hover:hover) { .pl-save:has(button:not(:disabled):hover) { transform:translateY(-1px) } }
+.pl-save:has(button:active:not(:disabled)) { transform:scale(.96) }
+@media (prefers-reduced-motion:reduce) { .pl-save { transition:none; transform:none !important } }
 .pl-save .pl-commit { flex:1; min-width:0; justify-content:center }
 .pl-save .pl-more { flex:none; width:28px }
 .pl-save .pl-commit:not(:only-child) { border-radius:5px 0 0 5px }

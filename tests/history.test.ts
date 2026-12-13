@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { renameCollection } from "../src/core/collection-admin.js";
-import { ensureGitignore, MAX_ENTRIES, normalizeRequest, readHistory, recordRun, requestId, type Run } from "../src/core/history.js";
+import { ensureGitignore, MAX_ENTRIES, normalizeRequest, prune, readHistory, recordResponse, recordRun, requestId, type Run } from "../src/core/history.js";
 import { startServer } from "../src/server/index.js";
 import { cleanUp } from "../src/core/payloads.js";
 import { fixture, PASSWORD, type Fixture } from "./helpers.js";
@@ -35,7 +35,7 @@ describe("run history", () => {
     expect(readdirSync(join(f.ws, "history", "petstore"))).toEqual(["pets.create"]);
   });
 
-  it("a saved payload run once shows its time and no history chip; run again, one chip stands for the run before", async () => {
+  it("a saved payload carries the runs of its content: no history chip beside it, however often it runs", async () => {
     const p = await save("Saved", { name: "rex" });
     expect((await shown()).payloads.find((x: any) => x.id === p.id).last_run).toBeUndefined();
     await run({ name: "rex" });
@@ -47,10 +47,11 @@ describe("run history", () => {
     s = await shown();
     const second = s.payloads.find((x: any) => x.id === p.id).last_run;
     expect(second.at > first.at).toBe(true);
-    expect(chipFor(s, "rex").map((h: any) => h.last_run.at)).toEqual([first.at]);
+    expect(chipFor(s, "rex")).toHaveLength(0);
+    expect(s.payloads.find((x: any) => x.id === p.id).recent.map((r: any) => r.at)).toEqual([second.at, first.at]);
     await gap(); await run({ name: "rex" });
     s = await shown();
-    expect(chipFor(s, "rex").map((h: any) => [h.last_run.at, h.runs])).toEqual([[second.at, 3]]);
+    expect(s.payloads.find((x: any) => x.id === p.id).uses).toHaveLength(3);
 
     // edited, then run: the saved one is untouched and the new content has its own chip
     await gap(); await run({ name: "rex2" });
@@ -92,15 +93,45 @@ describe("run history", () => {
     expect((await f.ui("/api/ui/history/delete", { ...at, id: "../../x" })).status).toBe(500);
   });
 
+  it("keeps the masked answer of the latest run beside the request, and drops it with the entry", async () => {
+    const answer = async (id: string) => (await f.ui(`/api/ui/history/response?collection=petstore&endpoint=pets.create&id=${id}`)).json.response;
+    await run({ name: "answered" });
+    const [h] = chipFor(await shown(), "answered");
+    expect(await answer(h.id)).toMatchObject({ status: 201, env: "dev", body: { id: 7 } });
+    expect(readFileSync(join(dir(), `${h.id}.response.json`), "utf8")).not.toContain("headers");
+    await gap(); await run({ name: "answered" });   // pruning happens on every run: the answer must live through it
+    expect(await answer(h.id)).not.toBeNull();
+    expect((await f.agent(`/api/ui/history/response?collection=petstore&endpoint=pets.create&id=${h.id}`)).status).toBe(401);
+    await f.ui("/api/ui/history/delete", { ...at, id: h.id });
+    expect(existsSync(join(dir(), `${h.id}.response.json`))).toBe(false);
+    const old = recordRun(f.ws, "petstore", "pets.create", { body: { name: "aged" } }, { at: "2020-01-01T00:00:00.000Z", status: 201, env: "dev", actor: "human" }, 0)!;
+    recordResponse(f.ws, "petstore", "pets.create", old, { at: "2020-01-01T00:00:00.000Z", env: "dev", status: 201, ms: 1, body: {}, truncated: false });
+    prune(dir(), 90);
+    expect(existsSync(join(dir(), `${old}.response.json`))).toBe(false);
+  });
+
+  it("never keeps a secret an answer brought back", async () => {
+    expect((await f.ui("/api/ui/run", { collection: "petstore", endpoint: "pets.list", env: "dev", input: { query: { limit: 1 } } })).status).toBe(200);
+    const d = join(f.ws, "history", "petstore", "pets.list");
+    const kept = readdirSync(d).filter((n) => n.endsWith(".response.json")).map((n) => readFileSync(join(d, n), "utf8")).join();
+    expect(kept).toContain("Rex");
+    expect(kept).not.toContain("leak-me-999");
+    rmSync(d, { recursive: true, force: true });   // the pruning test below counts what is under this endpoint
+  });
+
   it("records an approved agent run, and a request that got no answer", async () => {
     const r = (await f.agent("/api/agent/run", { ...at, env: "dev", input: { body: { name: "by-agent" } } })).json;
     expect(r.status).toBe("pending_approval");
     expect(chipFor(await shown(), "by-agent")).toHaveLength(0);
     await f.ui("/api/ui/approvals/approve", { id: r.approval_id });
     expect(chipFor(await shown(), "by-agent")[0].last_run.approval_id).toBe(r.approval_id);
+    await run({ name: "unreachable" });
+    const [before] = chipFor(await shown(), "unreachable");
+    expect(existsSync(join(dir(), `${before.id}.response.json`))).toBe(true);
     await f.up.close();
     expect((await f.ui("/api/ui/run", { ...at, env: "dev", input: { body: { name: "unreachable" } } })).status).toBe(500);
     expect(chipFor(await shown(), "unreachable")[0].last_run.status).toBe(0);
+    expect(existsSync(join(dir(), `${before.id}.response.json`))).toBe(false);   // an older answer must not pass for the latest
   });
 
   it("drops what has aged out and what is over the cap, and can be told to keep everything", async () => {

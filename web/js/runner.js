@@ -1,3 +1,6 @@
+import { openMenu } from "./popmenu.js";
+import { findMatch } from "./payload-match.js";
+import { mayKeep } from "./keep-secret.js";
 import { el, api, toast, icon, debounce, envDot, store } from "./dom.js";
 import { createEditor } from "./editor.js";
 import { S, collectionOf, colLabel, envOf, reload } from "./state.js";
@@ -72,7 +75,7 @@ export function loadDraft({ collection, endpoint, env, request, form }) {
  */
 export function payloadTools({ example, last, blank, set, say, envName }) {
   return [
-    { icon: "example", label: "Example", title: "Load the documented example", run: async () => set(await example()) },
+    { icon: "seal", label: "Example", title: "Load the example", run: async () => set(await example()) },
     { icon: "history", label: "Last run", title: "Load the payload from your last run here", run: async () => {
       const o = await last();
       if (!o) return say(`No earlier run of this endpoint in ${envName ?? "this environment"}. Run it once and this will load that payload.`);
@@ -82,7 +85,7 @@ export function payloadTools({ example, last, blank, set, say, envName }) {
   ];
 }
 
-export function createRunner({ collection, ep }) {
+export function createRunner({ collection, ep, onExample, onOpen }) {
   const col = collectionOf(collection);
   const envObj = envOf(col);
   const env = envObj?.id;
@@ -229,9 +232,9 @@ export function createRunner({ collection, ep }) {
     const draw = () => hdr.replaceChildren(...[
       credRow(),
       ...d.hrows.map((h, i) => el("div", { class: "row nowrap hdr-row" },
-        el("input", { class: "mono-input hdr-name", placeholder: "Idempotency-Key", value: h.k, "aria-label": "Header name", oninput: (e) => { h.k = e.target.value; e.target.classList.toggle("invalid", CREDENTIAL_HEADER.test(h.k)); } }),
-        el("input", { class: "mono-input", placeholder: "value", value: h.v, "aria-label": "Header value", oninput: (e) => { h.v = e.target.value; } }),
-        el("button", { type: "button", class: "icon", title: "Remove header", "aria-label": "Remove header", onclick: () => { d.hrows.splice(i, 1); draw(); } }, icon("x")))),
+        el("input", { class: "mono-input hdr-name", placeholder: "Idempotency-Key", value: h.k, "aria-label": "Header name", oninput: (e) => { h.k = e.target.value; e.target.classList.toggle("invalid", CREDENTIAL_HEADER.test(h.k)); check(); } }),
+        el("input", { class: "mono-input", placeholder: "value", value: h.v, "aria-label": "Header value", oninput: (e) => { h.v = e.target.value; check(); } }),
+        el("button", { type: "button", class: "icon", title: "Remove header", "aria-label": "Remove header", onclick: () => { d.hrows.splice(i, 1); draw(); check(); } }, icon("x")))),
       d.hrows.some((h) => CREDENTIAL_HEADER.test(h.k)) ? el("div", { class: "hint" }, "Authorization, Cookie and API-key headers come from the login, not from a request.") : null,
       el("div", { class: "row" }, el("button", { type: "button", class: "ghost", title: "Add an extra HTTP header to send with this request only, for example Idempotency-Key. Login headers are added for you.", onclick: () => { d.hrows.push({ k: "", v: "" }); draw(); } }, icon("plus"), "HTTP header"))].filter(Boolean));
     draw();
@@ -271,7 +274,42 @@ export function createRunner({ collection, ep }) {
   };
   self.judge = judge;
   self.typeOf = schemaTypeOf;
-  const check = debounce(() => { if (self.editor) judge(self.editor); }, 350);
+  const check = debounce(() => { if (self.editor) judge(self.editor); mark(); }, 350);
+
+  // ---- which kept request this is ----
+  const formContent = /^(multipart\/form-data|application\/x-www-form-urlencoded)/i.test(req.body?.content_type ?? "");   // the server's rule
+  let kept = null, match = null, saveButtons = [];
+  const tag = el("button", { type: "button", class: "ed-match mono hidden", onclick: () => match && onOpen?.(collection, ep.id, match.id) });
+  /** The request Run would send, without asking or saying anything; null while it cannot be sent as written. */
+  function onScreen() {
+    const p = parse(self.editor ? self.editor.value : json(docOf(example())));
+    if (!p.ok || classifyPayload(p.value, shapeCtx).kind === "block" || classifyPayload(p.value, shapeCtx).kind === "wrap") return null;
+    const headers = {};
+    for (const h of d.hrows) if (h.k.trim()) headers[h.k.trim()] = h.v;
+    let body = p.value.body;
+    if (useForm) body = Object.fromEntries(Object.keys(formProps).map((n) => [n, formInputs.get(n)?.get()]).filter(([, v]) => v !== undefined && v !== ""));
+    return { path_params: p.value.path_params ?? {}, query: p.value.query ?? {}, headers, ...(body === undefined ? {} : { body }) };
+  }
+  /** Writes the name of the kept request under the editor, and turns Save as off when this already is the example. */
+  function mark() {
+    if (isLogin) return;
+    match = findMatch(kept, onScreen(), formContent);
+    const name = match?.number ? `${match.type} #${match.number}` : "";
+    tag.textContent = name; tag.classList.toggle("hidden", !name);
+    if (name) tag.title = tag.ariaLabel = `Open ${name} in Payloads`;
+    for (const b of saveButtons) {
+      const done = match?.type === "example";
+      b.disabled = done;
+      b.title = done ? `Already the example, #${match.number}` : "Save this request as a payload, without sending it";
+      b.setAttribute("aria-label", b.title);
+    }
+  }
+  /** Read once when the editor is drawn, and again after what can change it: Save as, coming back to the window. */
+  async function readKept() {
+    if (isLogin) return;
+    kept = await api(`/api/ui/payload/marks?collection=${encodeURIComponent(collection)}&endpoint=${encodeURIComponent(ep.id)}`).catch(() => null);
+    mark();
+  }
 
   self.example = example;
   self.skeleton = skeleton;
@@ -315,7 +353,7 @@ export function createRunner({ collection, ep }) {
       const secret = isSecretField(name, p);
       const id = "f-" + Math.random().toString(36).slice(2, 8);
       let input, api_;
-      const save = (v) => { st[name] = v; rememberForm(); formStatus.textContent = ""; };
+      const save = (v) => { st[name] = v; rememberForm(); formStatus.textContent = ""; check(); };
       if (Array.isArray(p.enum)) {
         const { select, node } = selectField(["", ...p.enum.map(String)].map((v) => ({ value: v, label: v === "" ? "(not set)" : v })), st[name] ?? "", save);
         input = node; api_ = { get: () => select.value, set: (v) => { select.value = v; select.syncDropdown?.(); }, el: node.querySelector("button") };
@@ -336,17 +374,19 @@ export function createRunner({ collection, ep }) {
         input);
     });
     return el("div", { class: "fbody box", role: "group", "aria-label": `Request body, ${req.body.content_type}` },
-      el("div", { class: "fb-head" }, el("span", { class: "lbl" }, "Body"), el("span", { class: "hint mono" }, req.body.content_type.split(";")[0])),
+      el("div", { class: "fb-head" }, el("span", { class: "lbl" }, "Body"), el("span", { class: "hint mono" }, req.body.content_type.split(";")[0]),
+        // With no JSON box there is no toolbar to hold it.
+        self.editor || isLogin ? null : el("button", { type: "button", class: "ghost fb-save", title: "Save this request as a payload, without sending it", "aria-haspopup": "menu", "aria-expanded": "false", onclick: (e) => saveMenu(e.currentTarget) }, icon("saveAs"), "Save as")),
       ...rows, formStatus);
   };
   /** Focuses the form input of a body field (a click on its row in the schema table). Returns false when the field has no input. */
   self.focusField = (name) => { const e = formInputs.get(name)?.el; if (!e) return false; e.scrollIntoView({ block: "nearest" }); e.focus(); return true; };
   /** The body object to send: filled fields only, in schema order. Returns null (after saying why) when a required one is empty. */
-  const formValue = () => {
+  const formValue = (partial = false) => {
     const out = {};
     for (const name of Object.keys(formProps)) {
       const v = formInputs.get(name)?.get();
-      if (v === undefined || v === "") { if (formRequired.has(name)) { formStatus.textContent = `Fill in ${name}.`; formStatus.classList.add("st-fail"); toast(`Fill in ${name}.`, "fail"); return null; } continue; }
+      if (v === undefined || v === "") { if (formRequired.has(name) && !partial) { formStatus.textContent = `Fill in ${name}.`; formStatus.classList.add("st-fail"); toast(`Fill in ${name}.`, "fail"); return null; } continue; }
       out[name] = v;
     }
     formStatus.classList.remove("st-fail");
@@ -361,17 +401,26 @@ export function createRunner({ collection, ep }) {
       self.editor = createEditor(holder, {
         doc: d.text ?? json(docOf(example())),
         onChange: (v) => { d.text = v; rememberPayload(draftKey, v); check(); }, maxHeight: 460, onCursor: (p) => self.onCursor?.(p),
-        actions: payloadTools({
+        actions: [...payloadTools({
           example, blank: () => skeleton(true), last: () => self.lastPayload(), set: setPayload,
           say: (m) => { self.editor.setStatus(m, "error"); setTimeout(check, 4000); }, envName: envObj?.name,
-        }),
+        }), ...(isLogin ? [] : [{ icon: "saveAs", label: "Save as", title: "Save this request as a payload, without sending it", keepFocus: true, popup: true, run: (_, button) => saveMenu(button) }])],
+        statusExtra: isLogin ? undefined : tag,
       });
+      saveButtons = [...holder.querySelectorAll('.ed-btn[aria-label^="Save this request"]')];
       check();
       // Watch tools: the eye and suggestions over the text, and this editor becomes the place "Use" puts a watched value.
       attachWatchTools(self.editor, { root: "request", collection, endpoint: ep.id, env, suggest: true });
       self.editor.onCleanup(Watch.setTarget({ collection, endpoint: ep.id, env, editor: self.editor, typeOf: schemaTypeOf }));
     }
     if (useForm) holder.append(formBox());
+    if (!self.editor) {   // no JSON box: the name has a line of its own under the form, and Save as sits in its head
+      saveButtons = [...holder.querySelectorAll(".fb-save")];
+      holder.append(el("div", { class: "row ed-match-row" }, tag));
+    }
+    const back = () => { if (holder.isConnected) readKept(); else removeEventListener("focus", back); };
+    addEventListener("focus", back);
+    readKept();
     return holder;
   };
 
@@ -404,9 +453,11 @@ export function createRunner({ collection, ep }) {
     await reload({ force: true });
     return rec;
   }
-  self.run = async () => {
-    if (isLogin) return loginNow();
-    if (!(await confirmSend())) return null;
+  /**
+   * The request as Run would send it: the JSON, the header rows and, for a form, its inputs. Save as uses the same, so what is saved
+   * and what a run records are one content. A request being saved may still have blanks; one being sent may not.
+   */
+  async function compose(saving) {
     let text = self.editor ? self.editor.value : json(docOf(example()));
     const p = parse(text);
     if (!p.ok) return problem(`The payload is not valid JSON: ${p.error}`);
@@ -416,19 +467,60 @@ export function createRunner({ collection, ep }) {
     if (shape.kind === "block") return problem(shapeMessage(shape, shapeCtx));
     if (shape.kind === "wrap") {
       const fields = Object.fromEntries(Object.entries(payload));
-      const yes = await ask(useForm ? "Send these as the form?" : "Send this as the body?", `${Object.keys(fields).join(", ")} ${Object.keys(fields).length === 1 ? "is a field" : "are fields"} of this endpoint's ${useForm ? "form" : "body"}, but the Payload has no "body" key, so on its own nothing would be sent. ${useForm ? "Fill the form with these values and send?" : "Wrap them in \"body\" and send? The Payload text is rewritten to show what is sent."}`, "Yes, send");
+      const verb = saving ? "Save" : "Send";
+      const yes = await ask(useForm ? `${verb} these as the form?` : `${verb} this as the body?`, `${Object.keys(fields).join(", ")} ${Object.keys(fields).length === 1 ? "is a field" : "are fields"} of this endpoint's ${useForm ? "form" : "body"}, but the Payload has no "body" key, so on its own nothing would be sent. ${useForm ? `Fill the form with these values and ${verb.toLowerCase()}?` : `Wrap them in "body" and ${verb.toLowerCase()}? The Payload text is rewritten to show it.`}`, `Yes, ${verb.toLowerCase()}`);
       if (!yes) return null;
       if (useForm) { fillForm(fields); payload = {}; }
       else payload = { body: fields };
       self.editor?.set(json(payload));
       text = json(payload);
-    } else if (shape.kind === "nobody" && !(await ask("Send without a body?", `${ep.method} ${ep.path} documents a request body, but the Payload has no "body" key. Send it with no body?`, "Send without body"))) return null;
-    for (const n of pathNames) { const v = payload.path_params?.[n]; if (v === undefined || v === null || v === "") { return problem(`Fill in path_params.${n}.`); } }
+    } else if (!saving && shape.kind === "nobody" && !(await ask("Send without a body?", `${ep.method} ${ep.path} documents a request body, but the Payload has no "body" key. Send it with no body?`, "Send without body"))) return null;
+    if (!saving) for (const n of pathNames) { const v = payload.path_params?.[n]; if (v === undefined || v === null || v === "") { return problem(`Fill in path_params.${n}.`); } }
     const headers = {};
     for (const h of d.hrows) if (h.k.trim()) { if (CREDENTIAL_HEADER.test(h.k)) { toast("Credential headers come from the login.", "fail"); return null; } headers[h.k.trim()] = h.v; }
     const input = { path_params: { ...(payload.path_params ?? {}) }, query: Object.fromEntries(Object.entries(payload.query ?? {}).filter(([, v]) => v !== "" && v !== undefined && v !== null)), headers };
-    if (useForm) { const b = formValue(); if (b === null) return null; input.body = b; }
+    if (useForm) { const b = formValue(saving); if (b === null) return null; input.body = b; }
     else if ("body" in payload) input.body = payload.body;   // no "body" key means no body is sent
+    return { input, text };
+  }
+  /** Keeps the request on screen as a payload, without sending it. It is always a new one: a saved payload is edited in Payloads. */
+  async function keep(asExample) {
+    const made = await compose(true);
+    if (!made) return;
+    const request = Object.fromEntries(Object.entries(made.input).filter(([k, v]) => k === "body" || Object.keys(v ?? {}).length));
+    const at = { collection, endpoint: ep.id };
+    try {
+      const { saved, example: current } = await api("/api/ui/payload/match", { ...at, request });
+      if (saved && !asExample) return toast(`Already saved as #${saved.number}`);
+      if (saved && current?.id === saved.id) return toast(`#${saved.number} is already the example`);
+      if (asExample && current && !(await ask("Replace the example?", `#${current.number} is the example now. It stays in Payloads and loses the mark; the docs and your AI show this one instead.`, "Replace"))) return;
+      let target = saved;
+      if (!target) {
+        if (!(await mayKeep(request, (k) => isSecretField(k, formProps[k])))) return;
+        target = await api("/api/ui/payload/save", { ...at, request });
+      }
+      if (asExample) await api("/api/ui/payload/example", { ...at, id: target.id });
+      await reload({ force: true });
+      await readKept();
+      toast(asExample ? `${saved ? "" : "Saved as "}#${target.number}, the example` : `Saved as #${target.number}`, "ok");
+      if (asExample) await onExample?.();
+    } catch (e) { toast(e.message, "fail"); }
+  }
+  const saveMenu = (button) => {
+    mark();   // what was typed a moment ago counts
+    if (button.disabled) return;
+    const saved = match?.type === "user defined" ? `Already saved as #${match.number}` : null;
+    openMenu(button, [
+      { label: "User defined payload", icon: "person", run: () => keep(false), disabled: !!saved, title: saved },
+      { label: "Example", icon: "seal", run: () => keep(true) },
+    ]);
+  };
+  self.run = async () => {
+    if (isLogin) return loginNow();
+    if (!(await confirmSend())) return null;
+    const made = await compose(false);
+    if (!made) return null;
+    const { input, text } = made;
     const obs = () => api(`/api/ui/observed?collection=${encodeURIComponent(collection)}&id=${encodeURIComponent(ep.id)}`);
     let before = 0;
     try { before = countFields(await obs()); } catch { /* none yet */ }

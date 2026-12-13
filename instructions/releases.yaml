@@ -1,6 +1,21 @@
 # What each version changed, newest first. One source for the About page, `apistack release-notes`, the MCP tool and the
 # "tool updated" item an agent finds in its inbox. A version without an entry fails the tests.
 # agent_actions: what an AI working in a workspace has to do or check. Leave it out when there is nothing.
+- version: 1.0.0
+  date: "2026-12-13"
+  summary: The first stable release, for basic API testing. Every payload has a number, examples are payloads, and API Docs can save a request without sending it.
+  breaking: false
+  changes:
+    - Every saved payload and history entry has a number, shown as `#42`; search `#42` to open it. apistack numbers what you already have on first use.
+    - Examples written in endpoint files become payloads and are taken out of those files, so git shows them changed. Login endpoints keep theirs.
+    - API Docs has Save as (user defined or example) and names the payload the editor holds. The Examples box is left only on login endpoints.
+    - Payloads shows the latest response, and its chips show numbers by default.
+    - A "Recent changes" panel lists what was changed and by whom. Values in a payload can be watched.
+    - An older apistack reports a numbered payload, or one marked as the example, as invalid. Update every machine that uses the workspace.
+  agent_actions:
+    - A payload has a `number` that apistack gives; never write or change it. `get_payload` takes `number`.
+    - apistack moves the `examples` of endpoint files into payloads. Do not put them back, and read an endpoint file again before you edit it.
+    - History entries have numbers too, but you are never shown history. If no saved payload has a number the human gave you, ask them to save it as a payload.
 - version: 0.16.0
   date: "2026-12-13"
   summary: A Payloads tab keeps the requests of each endpoint, with a history of what was sent, a calendar and grouping.

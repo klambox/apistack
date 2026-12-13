@@ -1,4 +1,5 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
+import { payloadLabel } from "./payloads.js";
 import { join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { walkEndpoints } from "./workspace.js";
@@ -12,7 +13,7 @@ export interface Change {
   at: string;
   kind: "endpoint" | "payload" | "collection" | "folder" | "flow";
   action: "added" | "changed" | "moved" | "deleted";
-  by: "human" | "agent" | "outside the tool";
+  by: "human" | "agent" | "apistack" | "outside the tool";
   collection?: string; endpoint?: string; id?: string; name?: string;
   /** Given for what was written outside the tool: a file that does not load has no id to show. */
   file?: string;
@@ -55,6 +56,9 @@ function auditTail(root: string, since: number): { lines: Record<string, unknown
   } finally { closeSync(fd); }
 }
 
+const label = (file: string): string | undefined => {
+  try { return payloadLabel(parse(readFileSync(file, "utf8")) as Record<string, unknown>).slice(0, 200) || undefined; } catch { return undefined; }
+};
 const dirs = (dir: string) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : []);
 const yamls = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? yamls(join(dir, e.name)) : e.name.endsWith(".yaml") ? [join(dir, e.name)] : [])) : []);
 const field = (file: string, name: "id" | "name"): string | undefined => {
@@ -76,7 +80,7 @@ function fileChanges(root: string, since: number): Change[] {
   }
   for (const collection of dirs(join(root, "payloads"))) {
     for (const endpoint of dirs(join(root, "payloads", collection))) {
-      for (const file of yamls(join(root, "payloads", collection, endpoint))) add(file, () => ({ kind: "payload", collection, endpoint, id: field(file, "id"), name: field(file, "name") }));
+      for (const file of yamls(join(root, "payloads", collection, endpoint))) add(file, () => ({ kind: "payload", collection, endpoint, id: field(file, "id"), name: label(file) }));
     }
   }
   for (const file of yamls(join(root, "flows"))) add(file, () => ({ kind: "flow", id: field(file, "id") ?? field(file, "name") }));
@@ -100,7 +104,7 @@ export function recentChanges(root: string, o: { since?: string; limit?: number 
     if (ALSO_WRITES.has(type)) lastSaid.set(keyOf({ kind: "collection", collection: text(e.collection) }), at);
     if (!known) continue;
     const [kind, action] = known;
-    const c: Change = { at: String(e.at), kind, action, by: e.actor === "agent" ? "agent" : "human", collection: text(e.collection) };
+    const c: Change = { at: String(e.at), kind, action, by: e.actor === "agent" ? "agent" : e.actor === "system" ? "apistack" : "human", collection: text(e.collection) };
     if (kind === "endpoint" || kind === "payload") c.endpoint = text(e.endpoint);
     if (kind === "payload") c.id = text(e.payload);
     if (kind === "folder") c.id = text(e.folder);
@@ -112,7 +116,7 @@ export function recentChanges(root: string, o: { since?: string; limit?: number 
   }
   for (const c of byKey.values()) {
     if (c.kind !== "payload" || c.action === "deleted" || !c.collection || !c.endpoint || !c.id) continue;
-    const name = field(join(root, "payloads", c.collection, c.endpoint, `${c.id}.yaml`), "name");
+    const name = label(join(root, "payloads", c.collection, c.endpoint, `${c.id}.yaml`));
     if (name) c.name = name;
   }
   for (const f of fileChanges(root, asked)) {
