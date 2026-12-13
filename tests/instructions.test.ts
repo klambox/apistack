@@ -31,3 +31,15 @@ describe("instructions agree with the code", () => {
     for (const file of ["instructions/workspace-guide.md", "instructions/workspace-agents.md"]) expect({ file, has: read(file).includes(wanted) }).toEqual({ file, has: true });
   });
 });
+
+describe("each surface of the server calls only its own methods", () => {
+  const server = read("src/server/index.ts");
+  const agent = server.indexOf("// ---- agent surface ----"), ui = server.indexOf("// ---- UI surface ----");
+  const calls = (text: string) => [...new Set(all(text, /\bservice\.([A-Za-z]+)\(/g))];
+  it("agent routes never call a human method, UI routes never an agent one", () => {
+    expect(agent).toBeGreaterThan(0);
+    expect(ui).toBeGreaterThan(agent);
+    expect(calls(server.slice(agent, ui)).filter((n) => n.startsWith("human"))).toEqual([]);
+    expect(calls(server.slice(ui)).filter((n) => n.startsWith("agent"))).toEqual([]);
+  });
+});

@@ -92,7 +92,7 @@ export class Feedback {
     };
   }
 
-  async feedbackNotes(): Promise<{ notes: FeedbackNote[]; logins_checked: boolean }> {
+  async humanFeedbackNotes(): Promise<{ notes: FeedbackNote[]; logins_checked: boolean }> {
     const { mask, loginsChecked } = await this.masker();
     const notes = this.files().flatMap((f) => { try { const n = this.read(f); return [{ ...n, title: mask(n.title), body: mask(n.body) }]; } catch { return []; } });
     notes.sort((a, b) => b.created_at.localeCompare(a.created_at));
@@ -109,7 +109,7 @@ export class Feedback {
   }
 
   /** The one thing an agent can write here. The file name is made by the server; nothing it sends goes into a path. */
-  async writeFeedback(input: { title?: unknown; kind?: unknown; body?: unknown }): Promise<{ id: string; file: string }> {
+  async agentWriteFeedback(input: { title?: unknown; kind?: unknown; body?: unknown }): Promise<{ id: string; file: string }> {
     const note = checked(input);
     if (containsCredential(note.title) || containsCredential(note.body)) throw new Error("The text looks like it contains a credential. Remove it and use a placeholder.");
     this.roomForOne();

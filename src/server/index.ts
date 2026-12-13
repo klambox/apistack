@@ -184,22 +184,22 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         const route = `${method} ${path}`;
         switch (route) {
           case "GET /api/workspace": case "GET /api/agent/info": return send(200, { ...service.agentInfo(), version: VERSION });
-          case "POST /api/agent/feedback": { const b = await readJson(req); return send(200, await service.writeFeedback(b)); }
+          case "POST /api/agent/feedback": { const b = await readJson(req); return send(200, await service.agentWriteFeedback(b)); }
           case "GET /api/agent/releases": return send(200, releasesSince(q("since") || undefined));
-          case "GET /api/agent/endpoints": return send(200, service.listEndpoints(q("collection") || undefined));
+          case "GET /api/agent/endpoints": return send(200, service.agentListEndpoints(q("collection") || undefined));
           case "GET /api/agent/endpoint": { const e = service.agentEndpoint(q("collection"), q("id")); return e ? send(200, e) : send(404, { error: "not found" }); }
-          case "GET /api/agent/search": return send(200, service.searchEndpoints(q("q")));
-          case "GET /api/agent/flows": return send(200, service.listFlows());
+          case "GET /api/agent/search": return send(200, service.agentSearchEndpoints(q("q")));
+          case "GET /api/agent/flows": return send(200, service.agentListFlows());
           case "GET /api/agent/payloads": return send(200, service.agentListPayloads(q("collection"), q("endpoint")));
           case "GET /api/agent/payload": return send(200, service.agentGetPayload(q("collection"), q("endpoint"), q("id"), q("number") ? Number(q("number")) : undefined));
           case "POST /api/agent/payload": { const b = await readJson(req); return send(200, service.agentSavePayload({ ...b, collection: str(b.collection, "collection"), endpoint: str(b.endpoint, "endpoint") })); }
-          case "GET /api/agent/recent": return send(200, service.recentChanges({ since: q("since") || undefined, limit: q("limit") ? Number(q("limit")) : undefined }));
-          case "GET /api/agent/inbox": return send(200, service.inboxList(q("all") === "1"));
+          case "GET /api/agent/recent": return send(200, service.agentRecentChanges({ since: q("since") || undefined, limit: q("limit") ? Number(q("limit")) : undefined }));
+          case "GET /api/agent/inbox": return send(200, service.agentInboxList(q("all") === "1"));
           case "GET /api/agent/variables": return send(200, service.agentVariables(q("env")));
           case "GET /api/agent/auth-status": return send(200, await service.authStatus());
           case "GET /api/agent/observed": return send(200, service.observedView(q("collection"), q("id")));
-          case "GET /api/agent/approval": return send(200, service.loadApproval(q("id")));
-          case "GET /api/agent/run": { const r = service.getRun(q("id")); return r ? send(200, r) : send(404, { error: "not found" }); }
+          case "GET /api/agent/approval": return send(200, service.agentGetApproval(q("id")));
+          case "GET /api/agent/run": { const r = service.agentGetRun(q("id")); return r ? send(200, r) : send(404, { error: "not found" }); }
           case "POST /api/agent/inbox/resolve": {
             const b = await readJson(req);
             const status = str(b.status, "status");
@@ -223,8 +223,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
         switch (route) {
           case "GET /api/ui/ui-prefs": return send(200, loadUiPrefs());
           case "PUT /api/ui/ui-prefs": return send(200, saveUiPrefs(await readJson(req)));
-          case "GET /api/ui/approvals/history": return send(200, service.approvalHistory());
-          case "GET /api/ui/approvals": return send(200, await service.approvalViews(q("status") ? (q("status") as "pending") : undefined, q("all") ? undefined : 7));
+          case "GET /api/ui/approvals/history": return send(200, service.humanApprovalHistory());
+          case "GET /api/ui/approvals": return send(200, await service.humanApprovalViews(q("status") ? (q("status") as "pending") : undefined, q("all") ? undefined : 7));
           case "GET /api/ui/auth-status": return send(200, await service.authStatus());
           case "GET /api/ui/login-fields": {
             const w = service.ws();
@@ -247,7 +247,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             return send(200, await service.humanLogin(str(b.collection, "collection"), str(b.profile, "profile"), str(b.env, "env"), fields));
           }
           case "POST /api/ui/secret": { const b = await readJson(req); const r = await service.humanSetStaticSecret(str(b.collection, "collection"), str(b.profile, "profile"), str(b.env, "env"), str(b.value, "value"), { expires_in_minutes: typeof b.expires_in_minutes === "number" ? b.expires_in_minutes : undefined }); return send(200, { ok: true, ...r }); }
-          case "GET /api/ui/settings": return send(200, { workspace: opts.workspace, recent: loadSettings().recent_workspaces.filter((p) => canonicalWorkspace(p) !== canonicalWorkspace(opts.workspace)), storage: { kind: store.kind ?? "keychain", locked: store.isLocked?.() ?? false, can_reveal: service.canRevealToken(), vault_exists: canSwitchStore ? vault!.exists() : false, can_switch: canSwitchStore }, problems: service.ws().problems, warnings: service.ws().warnings, history_keep_days: service.ws().meta.history?.keep_days ?? 90 });
+          case "GET /api/ui/settings": return send(200, { workspace: opts.workspace, recent: loadSettings().recent_workspaces.filter((p) => canonicalWorkspace(p) !== canonicalWorkspace(opts.workspace)), storage: { kind: store.kind ?? "keychain", locked: store.isLocked?.() ?? false, can_reveal: service.humanCanRevealToken(), vault_exists: canSwitchStore ? vault!.exists() : false, can_switch: canSwitchStore }, problems: service.ws().problems, warnings: service.ws().warnings, history_keep_days: service.ws().meta.history?.keep_days ?? 90 });
           case "POST /api/ui/token-store/set": {
             if (!canSwitchStore) throw new HttpError(400, "This session uses a fixed token store.");
             const kind = str((await readJson(req)).kind, "kind");
@@ -285,7 +285,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "POST /api/ui/logout": { const b = await readJson(req); await service.humanLogout(str(b.collection, "collection"), str(b.profile, "profile"), str(b.env, "env")); return send(200, { ok: true }); }
 
           // ---- docs ----
-          case "GET /api/ui/feedback": return send(200, { ...(await service.feedbackNotes()), system: systemInfo() });
+          case "GET /api/ui/feedback": return send(200, { ...(await service.humanFeedbackNotes()), system: systemInfo() });
           case "GET /api/ui/feedback/source": return send(200, service.humanFeedbackSource(q("id")));
           case "POST /api/ui/feedback/save": return send(200, service.humanSaveFeedback(await readJson(req)));
           case "POST /api/ui/feedback/delete": {
@@ -297,7 +297,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             const p = JSON.parse(readFileSync(join(ENGINE_ROOT, "package.json"), "utf8")) as { version: string; description: string; author?: string; license?: string };
             return send(200, { name: "apistack", version: p.version, description: p.description, author: p.author, license: p.license, source: "https://github.com/klambox/apistack", latest: releases()[0] });
           }
-          case "GET /api/ui/collections": return send(200, await service.uiCollections());
+          case "GET /api/ui/collections": return send(200, await service.humanCollections());
           case "GET /api/ui/payload-scope": return send(200, service.humanPayloadScope(q("collection"), q("folder")));
           case "GET /api/ui/payload-index": return send(200, service.humanPayloadIndex());
           case "GET /api/ui/payload/marks": return send(200, service.humanPayloadMarks(q("collection"), q("endpoint")));
@@ -314,7 +314,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             return send(200, service.humanMoveExamples({ collection: typeof b.collection === "string" ? b.collection : undefined, endpoint: typeof b.endpoint === "string" ? b.endpoint : undefined, dry_run: b.dry_run === true }));
           }
           case "POST /api/ui/payload/delete": { const b = await readJson(req); return send(200, service.humanDeletePayload(str(b.collection, "collection"), str(b.endpoint, "endpoint"), str(b.id, "id"))); }
-          case "GET /api/ui/endpoint": { const e = service.uiEndpoint(q("collection"), q("id")); return e ? send(200, e) : send(404, { error: "not found" }); }
+          case "GET /api/ui/endpoint": { const e = service.humanEndpoint(q("collection"), q("id")); return e ? send(200, e) : send(404, { error: "not found" }); }
           case "POST /api/ui/endpoint/save": { const b = await readJson(req); return send(200, service.humanSaveEndpoint(str(b.collection, "collection"), b.endpoint, str(b.base_hash, "base_hash"))); }
           case "POST /api/ui/endpoint/patch": {
             const b = await readJson(req);
@@ -373,7 +373,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "POST /api/ui/inbox/dismiss-all": {
             const { ids } = await readJson(req);
             if (ids !== undefined && !(Array.isArray(ids) && ids.every((i) => typeof i === "string"))) throw new HttpError(400, "ids must be a list of strings");
-            return send(200, service.inboxDismissAll(ids as string[] | undefined));
+            return send(200, service.humanDismissAllInbox(ids as string[] | undefined));
           }
           case "POST /api/ui/inbox/resolve": {
             const b = await readJson(req);
@@ -395,8 +395,8 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
             return void res.end(t);
           }
-          case "GET /api/ui/last-run": return send(200, service.lastRun(q("collection"), q("id"), q("env")) ?? null);
-          case "POST /api/ui/validate": { const b = await readJson(req); return send(200, service.validatePart(str(b.collection, "collection"), str(b.id, "id"), str(b.part, "part"), b.value)); }
+          case "GET /api/ui/last-run": return send(200, service.humanLastRun(q("collection"), q("id"), q("env")) ?? null);
+          case "POST /api/ui/validate": { const b = await readJson(req); return send(200, service.humanValidatePart(str(b.collection, "collection"), str(b.id, "id"), str(b.part, "part"), b.value)); }
           case "GET /api/ui/observed": return send(200, service.observedView(q("collection"), q("id")));
           case "POST /api/ui/observed/promote": {
             const b = await readJson(req);
@@ -422,10 +422,10 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "POST /api/ui/watch/add": {
             const b = await readJson(req);
             const collection = str(b.collection, "collection"), endpoint = str(b.endpoint, "endpoint"), env = str(b.env, "env");
-            if (!service.knows(collection, endpoint, env)) throw new HttpError(404, "Unknown endpoint or environment");
+            if (!service.humanKnows(collection, endpoint, env)) throw new HttpError(404, "Unknown endpoint or environment");
             const def = service.ws().collections.find((c) => c.meta.name === collection)?.endpoints.find((e) => e.id === endpoint);
             if (b.root === "request" && typeof b.path === "string" && declaredSecret(def?.request, b.path)) throw new HttpError(400, "A field declared as a secret cannot be watched");
-            const last = service.latestHumanRun(collection, endpoint, env);
+            const last = service.humanLatestRun(collection, endpoint, env);
             try { return send(200, addWatch(opts.workspace, { collection, endpoint, env, root: b.root, path: b.path }, last ? { input: last.input, body: last.body, status: last.status, at: last.at, run: last.id } : undefined)); }
             catch (e) { throw new HttpError(400, (e as Error).message); }
           }

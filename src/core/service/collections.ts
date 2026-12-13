@@ -140,7 +140,7 @@ export class Collections {
 
 
   /** Everything the sidebar needs in one call. Credential values never appear, only per-environment status. */
-  async uiCollections() {
+  async humanCollections() {
     // Read before the list is loaded: a change in between then refuses the next save instead of slipping through it.
     const environmentsHash = hashOf(readFileSync(join(this.core.o.workspaceRoot, "apistack.yaml"), "utf8"));
     const w = this.core.ws();

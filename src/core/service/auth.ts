@@ -49,7 +49,7 @@ export class Auth {
     // and every known secret are masked by value, so it stays hidden under any key name; the key names stay, so the person can read the right
     // token_extract path off it when the token is not found.
     const known = await this.core.knownSecrets(w, collection);
-    const reveal = this.canRevealToken();
+    const reveal = this.humanCanRevealToken();
     const shown = (token?: string): LoginResult["response"] => {
       // In a store the tool holds itself (unlocked file, session-only) the person may look at the token, as the reveal button allows, so it is left visible.
       // Typed fields and other known secrets stay masked. In the system keychain the token is masked by value and by key name.
@@ -109,11 +109,11 @@ export class Auth {
    * Only for stores the tool itself holds (the encrypted file, or memory). The system keychain is never read back out:
    * its whole point is that the value does not leave it. Human surface only, and every reveal is audited.
    */
-  canRevealToken(): boolean { const k = this.core.o.secrets.kind; return (k === "vault" || k === "memory") && !this.core.o.secrets.isLocked?.(); }
+  humanCanRevealToken(): boolean { const k = this.core.o.secrets.kind; return (k === "vault" || k === "memory") && !this.core.o.secrets.isLocked?.(); }
 
 
   async humanRevealToken(collection: string, profileName: string, env: string): Promise<string> {
-    if (!this.canRevealToken()) throw new Error("Showing a token needs the encrypted file (unlocked) or session-only storage. The system keychain does not hand tokens back.");
+    if (!this.humanCanRevealToken()) throw new Error("Showing a token needs the encrypted file (unlocked) or session-only storage. The system keychain does not hand tokens back.");
     const w = this.core.ws();
     const cred = await this.core.credential(w, collection, profileName, env);
     if (!cred) throw new Error("There is no token saved for that.");

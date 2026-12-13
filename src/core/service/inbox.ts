@@ -12,11 +12,11 @@ export class Inbox {
   constructor(private core: Core) {}
 
   // ---------- inbox ----------
-  inboxList(all = false) { const w = this.core.ws(); return all ? w.inbox : pendingInbox(w.inbox); }
+  agentInboxList(all = false) { const w = this.core.ws(); return all ? w.inbox : pendingInbox(w.inbox); }
 
   /** The human clears everything still open in the inbox in one go (new, seen and needs_human). Each item is closed as dismissed, with the same record as one by one. */
   /** `ids` limits it to the items the person was shown, so one that arrived meanwhile is not closed unread. */
-  inboxDismissAll(ids?: string[]): { dismissed: number } {
+  humanDismissAllInbox(ids?: string[]): { dismissed: number } {
     const open = pendingInbox(this.core.ws().inbox).filter((it) => !ids || ids.includes(it.id));
     for (const it of open) this.inboxResolve(it.id, "dismissed", "Dismissed by the human in the UI (dismiss all).", "human");
     this.core.audit.write({ type: "inbox_dismissed_all", actor: "human", count: open.length });

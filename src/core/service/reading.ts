@@ -25,7 +25,7 @@ export class Reading {
     };
   }
 
-  listEndpoints(collection?: string) {
+  agentListEndpoints(collection?: string) {
     return this.core.ws().collections.filter((c) => !collection || c.meta.name === collection).flatMap((c) =>
       c.endpoints.map((e) => ({ collection: c.meta.name, folder: c.folders[e.id] ?? "", id: e.id, method: e.method, path: e.path, summary: e.summary, status: e.status ?? "draft", requires_human: e.requires_human, role: e.role })));
   }
@@ -37,12 +37,12 @@ export class Reading {
     return e && c ? { card: endpointCard(collection, e), endpoint: e, raw: c.raw[id] ?? e } : undefined;
   }
 
-  searchEndpoints(q: string) {
+  agentSearchEndpoints(q: string) {
     return search(this.core.ws(), q).map((h) => ({ collection: h.collection, id: h.endpoint.id, method: h.endpoint.method, path: h.endpoint.path, summary: h.endpoint.summary }));
   }
 
-  recentChanges(o?: { since?: string; limit?: number }) { return recentChanges(this.core.o.workspaceRoot, o); }
-  listFlows() { return this.core.ws().flows.map((f) => ({ id: f.id, name: f.name, steps: f.steps.length, status: f.status ?? "draft" })); }
+  agentRecentChanges(o?: { since?: string; limit?: number }) { return recentChanges(this.core.o.workspaceRoot, o); }
+  agentListFlows() { return this.core.ws().flows.map((f) => ({ id: f.id, name: f.name, steps: f.steps.length, status: f.status ?? "draft" })); }
 
   /** Read only. A dynamic variable has no stored value: the one shown is a fresh sample, and it changes on every read. */
   agentVariables(env: string) {

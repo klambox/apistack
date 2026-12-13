@@ -15,11 +15,11 @@ export class Learning {
   constructor(private core: Core) {}
 
   /** True when the endpoint and environment exist, so a watch cannot name something made up. */
-  knows(collection: string, endpoint: string, env: string): boolean { return this.core.context({ collection, endpoint, env }).error === undefined; }
+  humanKnows(collection: string, endpoint: string, env: string): boolean { return this.core.context({ collection, endpoint, env }).error === undefined; }
 
 
   /** Checks a payload against the declared schema, or the observed one when nothing is declared. */
-  validatePart(collection: string, id: string, part: string, value: unknown): { source: "declared" | "observed" | "none"; problems: string[] } {
+  humanValidatePart(collection: string, id: string, part: string, value: unknown): { source: "declared" | "observed" | "none"; problems: string[] } {
     const ep = this.core.ws().collections.find((c) => c.meta.name === collection)?.endpoints.find((e) => e.id === id);
     if (!ep) throw new Error(`Unknown endpoint ${collection}/${id}`);
     const declared = this.declaredSchema(ep, part);

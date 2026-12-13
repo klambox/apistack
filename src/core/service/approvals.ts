@@ -64,7 +64,7 @@ export class Approvals {
    */
   async decideFromChat(id: string, snapshotHash: string, decision: "approve" | "deny", client: string): Promise<Approval> {
     if (this.core.ws().meta.approvals?.chat === false) throw new Error("Approving in the chat is turned off for this workspace (approvals.chat in apistack.yaml). Use the web UI.");
-    const a = this.loadApproval(id);
+    const a = this.agentGetApproval(id);
     if (a.status !== "pending") throw new Error(`Approval ${id} is ${a.status}`);
     if (a.snapshot_hash !== snapshotHash) throw new Error("That is not the request the approval was made for.");
     const how: DecidedHow = { via: "mcp_elicitation", client: client.slice(0, 80) };
@@ -90,7 +90,7 @@ export class Approvals {
 
 
   private async approveClaimed(id: string, how: DecidedHow): Promise<Approval> {
-    const a = this.loadApproval(id);
+    const a = this.agentGetApproval(id);
     a.decided_via = how.via; if (how.client) a.decided_client = how.client;
     if (a.status !== "pending") throw new Error(`Approval ${id} is ${a.status}`);
     const ctx = this.core.context({ collection: a.collection, endpoint: a.endpoint, env: a.env });
@@ -136,7 +136,7 @@ export class Approvals {
 
 
   private denyClaimed(id: string, how: DecidedHow): Approval {
-    const a = this.loadApproval(id);
+    const a = this.agentGetApproval(id);
     if (a.status !== "pending") throw new Error(`Approval ${id} is ${a.status}`);
     a.decided_via = how.via; if (how.client) a.decided_client = how.client;
     this.core.audit.write({ type: "approval_denied", actor: "human", via: how.via, ...(how.client ? { client: how.client } : {}), approval_id: id });
@@ -153,7 +153,7 @@ export class Approvals {
     return a;
   }
 
-  loadApproval(id: string): Approval {
+  agentGetApproval(id: string): Approval {
     if (!SAFE_ID.test(id)) throw new Error("Invalid approval id");
     const f = join(this.core.o.workspaceRoot, "approvals", `${id}.json`);
     if (!existsSync(f)) throw new Error(`No approval ${id}`);
@@ -182,14 +182,14 @@ export class Approvals {
    * Decided approvals of the last days, for the history list: which endpoint, how it ended and where the answer was given. Only fields that say
    * who decided and when; the request itself is not shown here (that is what the pending list re-resolves), because these files are agent-writable.
    */
-  approvalHistory(days = 7) {
+  humanApprovalHistory(days = 7) {
     return this.listApprovals(undefined, days).filter((a) => a.status !== "pending")
       .map((a) => ({ id: a.id, status: a.status, collection: a.collection, endpoint: a.endpoint, env: a.env, created_at: a.created_at, decided_at: a.decided_at, decided_via: a.decided_via ?? "ui", decided_client: a.decided_client }))
       .sort((x, y) => (y.decided_at ?? y.created_at).localeCompare(x.decided_at ?? x.created_at)).slice(0, 50);
   }
 
 
-  async approvalViews(status?: Approval["status"], recentDays?: number) {
+  async humanApprovalViews(status?: Approval["status"], recentDays?: number) {
     const out = [];
     for (const a of this.listApprovals(status, recentDays)) {
       const ctx = this.core.context(a);

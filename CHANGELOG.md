@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Inside only: the server's service methods are named after who may call them, a test keeps AI routes away from the person's methods, and and an unused prompt file is gone: the guide now says what a good `description` and `tags` hold. Nothing changes in the page.
+
 ## 1.0.1
 
 - Fixed: `apistack recent` opened the web UI for a folder called `recent` instead of listing what changed.

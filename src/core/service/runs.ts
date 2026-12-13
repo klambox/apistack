@@ -90,18 +90,18 @@ export class Runs {
   /** The whole masked response of a run this session's human made, when it was cut for display. Reading it is audited. */
   humanFullResponse(id: string): string | undefined {
     const text = this.fulls.get(id);
-    if (text !== undefined) { const run = this.getRun(id); this.core.audit.write({ type: "full_response_read", actor: "human", run_id: id, collection: run?.collection, endpoint: run?.endpoint, chars: text.length }); }
+    if (text !== undefined) { const run = this.agentGetRun(id); this.core.audit.write({ type: "full_response_read", actor: "human", run_id: id, collection: run?.collection, endpoint: run?.endpoint, chars: text.length }); }
     return text;
   }
 
   /** The bytes of a file response from a run the human started this session. */
   humanRunFile(id: string): { bytes: Buffer; content_type: string; filename?: string } | undefined {
-    const bytes = this.files.get(id); const run = this.getRun(id);
+    const bytes = this.files.get(id); const run = this.agentGetRun(id);
     return bytes && run?.file ? { bytes, content_type: run.file.content_type, filename: run.file.filename } : undefined;
   }
 
 
-  getRun(id: string): RunResult | undefined {
+  agentGetRun(id: string): RunResult | undefined {
     if (!SAFE_ID.test(id)) return undefined;
     const f = join(this.core.o.workspaceRoot, "runs", `${id}.json`);
     return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as RunResult) : undefined;
@@ -126,7 +126,7 @@ export class Runs {
 
 
   // ---------- docs: try, last run, validation ----------
-  lastRun(collection: string, endpoint: string, env: string): { input: unknown; at: string } | undefined {
+  humanLastRun(collection: string, endpoint: string, env: string): { input: unknown; at: string } | undefined {
     // History has the request as it was sent; the run records are masked and only stand in for runs made before history existed.
     try {
       const sent = readHistory(this.core.o.workspaceRoot, collection, endpoint, this.core.ws().meta.history?.keep_days ?? DEFAULT_KEEP_DAYS)
@@ -148,7 +148,7 @@ export class Runs {
 
 
   /** The newest run a human made from the page for this endpoint and environment (what a new watch starts from), or undefined. */
-  latestHumanRun(collection: string, endpoint: string, env: string): RunResult | undefined {
+  humanLatestRun(collection: string, endpoint: string, env: string): RunResult | undefined {
     const dir = join(this.core.o.workspaceRoot, "runs");
     if (!existsSync(dir)) return undefined;
     const files = readdirSync(dir).filter((n) => n.endsWith(".json")).map((n) => ({ n, m: statSync(join(dir, n)).mtimeMs })).sort((a, b) => b.m - a.m).slice(0, 300);

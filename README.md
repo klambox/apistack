@@ -100,7 +100,6 @@ src/mcp      MCP server (a thin client of the server)
 src/cli      read-only command line
 web/         the UI: plain ES modules; web/vendor holds a prebuilt CodeMirror (npm run build:editor)
 schemas/     JSON Schemas for every workspace file
-prompts/     prompts for AI tasks
 instructions/ the working contract for AI agents
 samples/     a public sample workspace
 ```
