@@ -88,7 +88,7 @@ const mcp = new McpServer(
   { name: "apistack", version: (JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "package.json"), "utf8")) as { version: string }).version },
   {
     instructions:
-      "Call get_guide once, then inbox_list first in every session and again before you finish; handle each item and close it with inbox_resolve. " +
+      "Call get_guide once and follow its Every session steps: workspace_info, inbox_list, recent_changes, then the work; handle each inbox item, close it with inbox_resolve, and read the inbox again before you finish. " +
       "You cannot log in, approve runs or handle credentials: if a tool says needs_login or pending_approval, tell the human. " +
       "Never put a username, password, token or key into any tool input.",
   },

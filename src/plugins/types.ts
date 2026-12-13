@@ -1,6 +1,6 @@
 import type { Endpoint, Flow, LoadedWorkspace } from "../core/types.js";
 
-/** Turns an external source (OpenAPI, HAR, curl, ...) into draft endpoints. Never writes outside drafts/. */
+/** Turns an external source (OpenAPI, HAR, curl, ...) into draft endpoints. Everything it makes has `status: draft`. */
 export interface Importer {
   id: string;
   /** Short description shown in the UI and to the agent. */

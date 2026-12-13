@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- Fixed: `apistack recent` opened the web UI for a folder called `recent` instead of listing what changed.
+- The guide, the rules and the AGENTS.md block now give one order for a session, list every MCP tool, and say never to read `history/`. apistack refreshes the block in your AGENTS.md when the server starts.
+
 ## 1.0.0
 
 The base is complete: apistack can be used for basic API testing, by a person and an AI together.

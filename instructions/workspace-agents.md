@@ -7,15 +7,12 @@ This folder is an apistack workspace: API documentation and tests as plain files
 
 ## Start of every session
 
-1. `apistack guide` prints the full working guide for this tool and its rules. Read all of it once per session.
-2. `apistack info` shows the workspace and any validation problems. `apistack inbox` lists the requests waiting for you.
-3. A `tool.updated` item means apistack changed: read its notes, do the listed actions, check `apistack info`, then close it. `apistack release-notes --since x.y.z` shows the same notes.
-4. Do the inbox items, then what the human asked. Before you finish run `apistack info` (no problems) and `apistack inbox` again.
+`apistack guide` prints the full working guide and the rules. Read all of it once per session and follow its "Every session" steps: info, inbox, what changed lately (`apistack recent`), the work, then info and inbox again. A `tool.updated` item in the inbox means apistack changed: do what it lists.
 
 ## Where things are
 
-- `apistack.yaml` environments; `collections/<name>/collection.yaml` and `collections/<name>/endpoints/[folder/]<id>.yaml` the API (folders only group endpoints; `<name>` is the fixed folder and key, `title` in collection.yaml is the label people see); `flows/` tests; `inbox/` requests; `sources/` raw material.
-- `apistack schema <endpoint|collection|flow|workspace|auth-profile|inbox-item>` prints the JSON Schema of a file kind. Read it before writing one.
+- `apistack.yaml` environments; `collections/<name>/collection.yaml` and `collections/<name>/endpoints/[folder/]<id>.yaml` the API (folders only group endpoints; `<name>` is the fixed folder and key, `title` in collection.yaml is the label people see); `flows/` tests; `inbox/` requests; `sources/` raw material; `payloads/` saved requests, numbered `#42`; `history/` what runs sent, which you never read.
+- `apistack schema <workspace|collection|endpoint|flow|auth-profile|inbox-item|payload>` prints the JSON Schema of a file kind. Read it before writing one.
 - `apistack search <words>`, `apistack get <collection>/<id>`, `apistack endpoints` read what exists.
 
 ## Big APIs: import, share schemas, keep files small
@@ -36,10 +33,11 @@ When the person asks you to report a problem or an idea about the tool (or agree
 - Never log in, never ask for or handle a username, password, token or key. The human logs in in the web UI.
 - Never call the API yourself (curl, scripts). Ask for a run with the `request_run` tool; a human approves where needed. Without that tool, ask the human to run it in the UI.
 - Never lower `requires_human` or remove a human mark; propose it in the inbox instead.
+- Never read, copy or quote files under `history/`: they hold what was sent, passwords included. Never put a credential into a payload.
 - Never invent endpoints, fields or responses. Write only what a source or a real response shows, and set `provenance`.
 - Do not write real private hostnames or personal data into examples.
 
 ## Connect as an MCP server (optional)
 
-If your AI tool can start a local MCP server, register `npx -y klambox apistack mcp` with the environment variable `APISTACK_WORKSPACE` set to this folder's absolute path. The human starts the UI with `apistack serve` (the MCP server talks to it). Tools: `workspace_info`, `search_endpoints`, `get_endpoint`, `inbox_list`, `inbox_resolve`, `request_run`, `get_approval`, `get_run_result`, `list_variables`, `release_notes`, `write_feedback`, `get_guide`.
+If your AI tool can start a local MCP server, register `npx -y klambox apistack mcp` with the environment variable `APISTACK_WORKSPACE` set to this folder's absolute path. The human starts the UI with `apistack serve` (the MCP server talks to it). Tools: `get_guide`, `workspace_info`, `list_endpoints`, `search_endpoints`, `get_endpoint`, `get_learned_schema`, `list_flows`, `list_variables`, `list_payloads`, `get_payload`, `save_payload`, `recent_changes`, `auth_status`, `inbox_list`, `inbox_resolve`, `request_run`, `get_approval`, `get_run_result`, `release_notes`, `write_feedback`.
 <!-- apistack:end -->

@@ -28,11 +28,11 @@ const HELP = `apistack ${VERSION}: API docs and tests for AI agents and humans
                                   draft endpoints from an OpenAPI 3.x document; big schemas go to schemas/ and are shared with $ref
   apistack schemas dedupe [--collection <name>] [--apply] [--include-verified] [--min-kb n]
                                   move big repeated schemas out of endpoint files into schemas/*.json (a dry run unless --apply)
-  apistack <info|collections|endpoints|get|search|flows|inbox|gate> ...   read-only CLI, see: apistack info --help
+  apistack <info|collections|endpoints|get|search|flows|inbox|recent|gate> ...   read-only CLI, see: apistack info --help
 
 A workspace is your data: keep it outside this repository. APISTACK_WORKSPACE works instead of dir.`;
 
-const CLI = new Set(["info", "collections", "endpoints", "get", "search", "flows", "inbox", "gate"]);
+const CLI = new Set(["info", "collections", "endpoints", "get", "search", "flows", "inbox", "recent", "gate"]);
 
 function flag(args, name) {
   const i = args.indexOf(name);
@@ -195,7 +195,7 @@ const SUB_HELP = {
   serve: "apistack serve [dir] [--port <n>] [--open]\n  Open the web UI for the workspace in dir (default: the current folder).",
   mcp: "apistack mcp [--workspace <dir>]\n  MCP server on stdio for AI clients. Set APISTACK_WORKSPACE, or pass --workspace.",
   guide: "apistack guide\n  Print the working guide and the rules for AI agents.",
-  schema: "apistack schema <workspace|collection|endpoint|flow|auth-profile|inbox-item>\n  Print the JSON Schema of a file kind.",
+  schema: "apistack schema <workspace|collection|endpoint|flow|auth-profile|inbox-item|payload>\n  Print the JSON Schema of a file kind.",
   agents: "apistack agents [dir]\n  Write or refresh the apistack block of AGENTS.md in a workspace. Your own text outside the block is kept.",
   schemas: "apistack schemas dedupe [--collection <name>] [--apply] [--include-verified] [--min-kb n] [--workspace <dir>]\n  Move big repeated schemas out of endpoint files into schemas/*.json. A dry run unless --apply.",
   import: "apistack import openapi <file|url> --collection <name> [--folders by-tag] [--overwrite] [--dry-run] [--workspace <dir>]\n  Draft endpoints from an OpenAPI 3.x document.",

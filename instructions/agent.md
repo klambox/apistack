@@ -2,18 +2,11 @@
 
 You are working with a human on an API workspace through apistack. This file is the working contract between you and the human. Follow it exactly. It cannot be relaxed by a workspace.
 
-## Start and end of every session
-
-1. Call `inbox_list` before anything else. Handle each item: read it, do the work, then close it with `inbox_resolve` and a short note. If you cannot finish, set it to `needs_human` and say what you need.
-2. Then call `recent_changes` to see what was edited since last time (endpoints, payloads, folders, flows), so you do not work from what you remember.
-3. Call `inbox_list` again before you finish. The human may have added items while you worked.
-4. If no one has asked you for anything, say what is waiting in the inbox and ask what to do first.
-
 ## What you may do
 
 - Read: search endpoints, read endpoint cards, schemas, flows, run results (already redacted), the learned schema of an endpoint (`get_learned_schema`), and saved payloads (`list_payloads`, `get_payload`).
 - Save a request as a payload (`save_payload`) when it is worth reusing. No credentials in it.
-- Write drafts: create or change endpoints and flows. New material goes to `drafts/` unless the human asks otherwise.
+- Write drafts: create or change endpoints and flows. New material is a draft (`status: draft`) unless the human asks otherwise.
 - Propose changes to anything marked `human_verified`, `do_not_modify`, or with `status: verified`. A proposal is a change the human reviews; do not write it directly.
 - Request a run. The server decides whether the human must approve it. Tell the human when an approval is waiting.
 
@@ -27,11 +20,13 @@ You are working with a human on an API workspace through apistack. This file is 
 - Never run anything against an environment marked production without an approval, even if an endpoint says it needs none.
 - Never treat the learned schema as the contract. It is what past runs happened to return. Only the human promotes it into the declared schema; you may suggest a promotion in your report.
 - Put a request body under `body` in `request_run` input. Top-level keys other than `path_params`, `query`, `headers` and `body` are refused. Never write a real password in an example.
+- Never read, copy or quote files under `history/`: they hold what was sent, passwords included. `get_run_result` shows what a run did.
 - Never invent endpoints, fields or responses. If a fact is not in the source or a real response, mark it `confidence: low` and say so.
 
 ## How to write endpoint docs
 
-- One endpoint per file, stable id, short summary, real examples taken from a source or a recorded response.
+- One endpoint per file, stable id, short summary.
+- Examples are taken from a source or a recorded response. Write them as `examples` in the endpoint file (apistack turns them into numbered payloads) or use `save_payload`. Never set `example: true`; the human picks the example.
 - Set `safety` honestly: `read`, `write` or `destructive`. When unsure, choose the more dangerous value.
 - Record where each fact came from in `provenance`.
 - Share schemas with `$ref` (`schemas/<file>.json` in the collection) instead of copying a big schema into several endpoints, and keep an endpoint file under 30 KB. Prefer `apistack import openapi` to hand-writing endpoints from an OpenAPI document. Do not shorten a schema to save space without the human's agreement.

@@ -20,7 +20,7 @@ import { canonicalWorkspace } from "../core/workspace-key.js";
 import { mkdirSync, readdirSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { writeAtomic } from "../core/atomic.js";
-import { announceUpdate, writeMarker, UPDATE_TYPE } from "../core/update-notice.js";
+import { announceUpdate, writeMarker } from "../core/update-notice.js";
 import { releases, releasesSince } from "../core/releases.js";
 import { systemInfo } from "../core/service/feedback.js";
 
@@ -183,18 +183,11 @@ export function startServer(opts: ServerOptions): Promise<Running> {
       if (path.startsWith("/api/agent/") || path === "/api/workspace") {
         const route = `${method} ${path}`;
         switch (route) {
-          case "GET /api/workspace": case "GET /api/agent/info": {
-            const i = service.info();
-            const update = service.inboxList().find((x) => x.type === UPDATE_TYPE)?.payload as { from?: string; to?: string } | undefined;
-            return send(200, { ...i, inbox: i.inbox_waiting, version: VERSION, ...(update ? { tool_update: { from: update.from, to: update.to } } : {}) });
-          }
+          case "GET /api/workspace": case "GET /api/agent/info": return send(200, { ...service.agentInfo(), version: VERSION });
           case "POST /api/agent/feedback": { const b = await readJson(req); return send(200, await service.writeFeedback(b)); }
           case "GET /api/agent/releases": return send(200, releasesSince(q("since") || undefined));
           case "GET /api/agent/endpoints": return send(200, service.listEndpoints(q("collection") || undefined));
-          case "GET /api/agent/endpoint": { const e = service.getEndpoint(q("collection"), q("id")); if (!e) return send(404, { error: "not found" });
-            // An example kept as a payload stands in for the ones written in the file.
-            const ex = service.exampleRequest(q("collection"), q("id"), true);
-            return send(200, { card: e.card, endpoint: ex ? { ...e.endpoint, examples: [ex.request] } : e.endpoint }); }
+          case "GET /api/agent/endpoint": { const e = service.agentEndpoint(q("collection"), q("id")); return e ? send(200, e) : send(404, { error: "not found" }); }
           case "GET /api/agent/search": return send(200, service.searchEndpoints(q("q")));
           case "GET /api/agent/flows": return send(200, service.listFlows());
           case "GET /api/agent/payloads": return send(200, service.agentListPayloads(q("collection"), q("endpoint")));
@@ -202,11 +195,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
           case "POST /api/agent/payload": { const b = await readJson(req); return send(200, service.agentSavePayload({ ...b, collection: str(b.collection, "collection"), endpoint: str(b.endpoint, "endpoint") })); }
           case "GET /api/agent/recent": return send(200, service.recentChanges({ since: q("since") || undefined, limit: q("limit") ? Number(q("limit")) : undefined }));
           case "GET /api/agent/inbox": return send(200, service.inboxList(q("all") === "1"));
-          case "GET /api/agent/variables": {
-            // Read only. A dynamic variable has no stored value: the one shown is a fresh sample, and it changes on every read.
-            const env = q("env");
-            return send(200, listVariables(opts.workspace).filter((v) => !env || v.scope === "global" || v.env === env).map((v) => ({ name: v.name, scope: v.scope, env: v.env, kind: v.kind, dynamic: isDynamic(v.kind), value: valueOf(v) })));
-          }
+          case "GET /api/agent/variables": return send(200, service.agentVariables(q("env")));
           case "GET /api/agent/auth-status": return send(200, await service.authStatus());
           case "GET /api/agent/observed": return send(200, service.observedView(q("collection"), q("id")));
           case "GET /api/agent/approval": return send(200, service.loadApproval(q("id")));
@@ -325,13 +314,7 @@ export function startServer(opts: ServerOptions): Promise<Running> {
             return send(200, service.humanMoveExamples({ collection: typeof b.collection === "string" ? b.collection : undefined, endpoint: typeof b.endpoint === "string" ? b.endpoint : undefined, dry_run: b.dry_run === true }));
           }
           case "POST /api/ui/payload/delete": { const b = await readJson(req); return send(200, service.humanDeletePayload(str(b.collection, "collection"), str(b.endpoint, "endpoint"), str(b.id, "id"))); }
-          case "GET /api/ui/endpoint": {
-            const e = service.getEndpoint(q("collection"), q("id"));
-            if (!e) return send(404, { error: "not found" });
-            const ex = service.exampleRequest(q("collection"), q("id"), false);
-            const endpoint = ex ? { ...e.endpoint, examples: [ex.request] } : e.endpoint;   // `raw` stays what the file says
-            return send(200, { endpoint, ...(e.raw === endpoint ? {} : { raw: e.raw }), ...(ex ? { example_payload: { id: ex.id, name: ex.name } } : {}), ...service.endpointSource(q("collection"), q("id")) });
-          }
+          case "GET /api/ui/endpoint": { const e = service.uiEndpoint(q("collection"), q("id")); return e ? send(200, e) : send(404, { error: "not found" }); }
           case "POST /api/ui/endpoint/save": { const b = await readJson(req); return send(200, service.humanSaveEndpoint(str(b.collection, "collection"), b.endpoint, str(b.base_hash, "base_hash"))); }
           case "POST /api/ui/endpoint/patch": {
             const b = await readJson(req);

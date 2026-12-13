@@ -4,6 +4,7 @@ import { search } from "../search.js";
 import { endpointCard } from "../card.js";
 import { pending as pendingInbox } from "../inbox.js";
 import type { Endpoint } from "../types.js";
+import { listVariables, valueOf, isDynamic } from "../variables.js";
 import type { Core } from "./core.js";
 
 /** Read-only views of the workspace. */
@@ -42,4 +43,9 @@ export class Reading {
 
   recentChanges(o?: { since?: string; limit?: number }) { return recentChanges(this.core.o.workspaceRoot, o); }
   listFlows() { return this.core.ws().flows.map((f) => ({ id: f.id, name: f.name, steps: f.steps.length, status: f.status ?? "draft" })); }
+
+  /** Read only. A dynamic variable has no stored value: the one shown is a fresh sample, and it changes on every read. */
+  agentVariables(env: string) {
+    return listVariables(this.core.o.workspaceRoot).filter((v) => !env || v.scope === "global" || v.env === env).map((v) => ({ name: v.name, scope: v.scope, env: v.env, kind: v.kind, dynamic: isDynamic(v.kind), value: valueOf(v) }));
+  }
 }

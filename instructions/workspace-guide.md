@@ -2,12 +2,16 @@
 
 A workspace is a folder of plain files that documents an API and how to test it. You work in it together with a human. The human sees and edits the same files in a web UI; you read and write them directly and use the tool to validate, search and ask for runs.
 
-## First steps in every session
+## Every session
 
-1. Read `AGENTS.md` in the workspace root (the short version of this guide).
-2. Run `apistack info` (validation problems are listed at the end), then `apistack inbox`. If the MCP server is connected, `workspace_info` and `inbox_list` do the same.
-3. Handle the inbox items, then do what the human asked. A `tool.updated` item lists what changed in the tool and what you have to do (`apistack release-notes`).
-4. Before you finish: `apistack info` must show no validation problems and no warnings you caused, and the inbox must be checked again.
+Follow these steps in order. With the MCP server connected use the tool in brackets; without it, the command.
+
+1. Read this guide once (`apistack guide`, or `get_guide`).
+2. Look at the workspace: `apistack info` (`workspace_info`). Validation problems are listed at the end.
+3. Read the inbox: `apistack inbox` (`inbox_list`). A `tool.updated` item lists what changed in the tool and what you have to do (`apistack release-notes`, or `release_notes`).
+4. See what was edited since last time: `apistack recent <since>` (`recent_changes`), so you do not work from what you remember.
+5. Handle the inbox items, closing each with a short note, then do what the human asked. If no one has asked for anything, say what is waiting and ask what to do first.
+6. Before you finish: `apistack info` must show no validation problems and no warnings you caused, and read the inbox again, since the human may have added items.
 
 `apistack` means `npx klambox apistack` unless it is installed on the PATH. Run it inside the workspace folder, or pass `--workspace <dir>`.
 
@@ -20,6 +24,7 @@ A workspace is a folder of plain files that documents an API and how to test it.
     payloads/<collection>/<endpoint-id>/<id>.yaml   saved requests, one per file (see Saved payloads)
     history/                            what runs sent, as sent; kept out of git, leave it alone
     inbox/<id>.yaml                     requests between the human and you
+    .apistack-seq                       the number counter of this machine; written by apistack, leave it
     .apistack-version.json              last tool version that opened the workspace; written by the server, leave it
     feedback/<name>.md                  notes about apistack itself, for the human to send to its maintainers
     sources/                            raw material you were given (OpenAPI files, notes)
@@ -164,7 +169,7 @@ Real runs teach the tool what an endpoint returns: the learned schema (`get_lear
 
 ## What changed lately
 
-Saving or deleting a payload puts nothing in the inbox. `recent_changes` (or `apistack recent`) lists what was added, changed, moved or deleted, when, and by whom: the person, an agent, or something outside the tool (an editor, a git pull). It gives names and ids only. Call it at the start of a session with the `now` it gave you last time as `since`; without one it covers 7 days. A fresh clone or checkout makes every file look just changed.
+Saving or deleting a payload puts nothing in the inbox. `recent_changes` (or `apistack recent`) lists what was added, changed, moved or deleted, when, and by whom: the person, an agent, or something outside the tool (an editor, a git pull). It gives names and ids only. Pass the `now` it gave you last time as `since` (the CLI prints it with `--json`); without one it covers 7 days. A fresh clone or checkout makes every file look just changed.
 
 ## Flows
 

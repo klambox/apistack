@@ -1,4 +1,5 @@
 import { Core } from "./service/core.js";
+import { UPDATE_TYPE } from "./update-notice.js";
 import { Reading } from "./service/reading.js";
 import { Inbox } from "./service/inbox.js";
 import { Learning } from "./service/learning.js";
@@ -45,6 +46,7 @@ export class Service {
   listEndpoints(...a: Parameters<Reading["listEndpoints"]>): ReturnType<Reading["listEndpoints"]> { return this.parts.reading.listEndpoints(...a); }
   getEndpoint(...a: Parameters<Reading["getEndpoint"]>): ReturnType<Reading["getEndpoint"]> { return this.parts.reading.getEndpoint(...a); }
   searchEndpoints(...a: Parameters<Reading["searchEndpoints"]>): ReturnType<Reading["searchEndpoints"]> { return this.parts.reading.searchEndpoints(...a); }
+  agentVariables(...a: Parameters<Reading["agentVariables"]>): ReturnType<Reading["agentVariables"]> { return this.parts.reading.agentVariables(...a); }
   listFlows(...a: Parameters<Reading["listFlows"]>): ReturnType<Reading["listFlows"]> { return this.parts.reading.listFlows(...a); }
   recentChanges(...a: Parameters<Reading["recentChanges"]>): ReturnType<Reading["recentChanges"]> { return this.parts.reading.recentChanges(...a); }
   inboxList(...a: Parameters<Inbox["inboxList"]>): ReturnType<Inbox["inboxList"]> { return this.parts.inbox.inboxList(...a); }
@@ -107,6 +109,27 @@ export class Service {
   humanSavePayload(...a: Parameters<Payloads["humanSavePayload"]>): ReturnType<Payloads["humanSavePayload"]> { return this.parts.payloads.humanSavePayload(...a); }
   agentSavePayload(...a: Parameters<Payloads["agentSavePayload"]>): ReturnType<Payloads["agentSavePayload"]> { return this.parts.payloads.agentSavePayload(...a); }
   humanDeletePayload(...a: Parameters<Payloads["humanDeletePayload"]>): ReturnType<Payloads["humanDeletePayload"]> { return this.parts.payloads.humanDeletePayload(...a); }
+  // Answers put together from more than one area.
+  /** The workspace summary, with the pending "tool updated" notice so an agent cannot miss it. */
+  agentInfo() {
+    const i = this.info();
+    const u = this.inboxList().find((x) => x.type === UPDATE_TYPE)?.payload as { from?: string; to?: string } | undefined;
+    return { ...i, inbox: i.inbox_waiting, ...(u ? { tool_update: { from: u.from, to: u.to } } : {}) };
+  }
+  /** An example kept as a payload stands in for the ones written in the file. */
+  agentEndpoint(collection: string, id: string) {
+    const e = this.getEndpoint(collection, id);
+    if (!e) return undefined;
+    const ex = this.exampleRequest(collection, id, true);
+    return { card: e.card, endpoint: ex ? { ...e.endpoint, examples: [ex.request] } : e.endpoint };
+  }
+  uiEndpoint(collection: string, id: string) {
+    const e = this.getEndpoint(collection, id);
+    if (!e) return undefined;
+    const ex = this.exampleRequest(collection, id, false);
+    const endpoint = ex ? { ...e.endpoint, examples: [ex.request] } : e.endpoint;   // `raw` stays what the file says
+    return { endpoint, ...(e.raw === endpoint ? {} : { raw: e.raw }), ...(ex ? { example_payload: { id: ex.id, name: ex.name } } : {}), ...this.endpointSource(collection, id) };
+  }
   knows(...a: Parameters<Learning["knows"]>): ReturnType<Learning["knows"]> { return this.parts.learning.knows(...a); }
   validatePart(...a: Parameters<Learning["validatePart"]>): ReturnType<Learning["validatePart"]> { return this.parts.learning.validatePart(...a); }
   readObserved(...a: Parameters<Learning["readObserved"]>): ReturnType<Learning["readObserved"]> { return this.parts.learning.readObserved(...a); }
