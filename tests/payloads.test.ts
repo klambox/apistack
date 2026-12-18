@@ -97,3 +97,19 @@ describe("saved payloads", () => {
     expect(existsSync(join(f.ws, "payloads", "petstore"))).toBe(false);
   });
 });
+
+describe("payload lists on a large workspace", () => {
+  let f: Fixture;
+  beforeAll(async () => { f = await fixture(); }, 30_000);
+  afterAll(async () => { await f.close(); });
+
+  it("reads each payload file once while it is unchanged, and again after an edit", async () => {
+    const made = await f.ui("/api/ui/payload/save", { collection: "petstore", endpoint: "pets.create", name: "Cached", request: { body: { name: "Rex" } } });
+    const read = async () => (await f.ui("/api/ui/payloads?collection=petstore&endpoint=pets.create")).json.payloads.find((p: { id: string }) => p.id === made.json.id);
+    expect((await read()).request.body.name).toBe("Rex");
+    expect((await read()).request.body.name).toBe("Rex");
+    const edited = await f.ui("/api/ui/payload/save", { collection: "petstore", endpoint: "pets.create", id: made.json.id, base_hash: made.json.hash, name: "Cached", request: { body: { name: "Max" } } });
+    expect(edited.status).toBe(200);
+    expect((await read()).request.body.name).toBe("Max");
+  });
+});

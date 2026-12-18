@@ -10,7 +10,7 @@ import { exampleSecrets } from "../example-secrets.js";
 import { CREDENTIAL_HEADERS } from "../runner.js";
 import { validate } from "../schemas.js";
 import type { Endpoint } from "../types.js";
-import { DEFAULT_KEEP_DAYS, deleteHistory, firstRuns, historyDir, normalizeRequest, readHistory, readNumbers, readResponse, requestId } from "../history.js";
+import { DEFAULT_KEEP_DAYS, deleteHistory, firstRuns, historyDir, normalizeRequest, readHistory, readHistoryHeads, readNumbers, readResponse, requestId } from "../history.js";
 import { slugify } from "../workspace.js";
 import { hashOf, isFormEndpoint } from "./shared.js";
 import type { Core } from "./core.js";
@@ -23,6 +23,17 @@ export interface PayloadInput {
 
 const SECRET_NAME = /^(pass(word|wd)?|pwd|passcode|secret|client_?secret|pin|token|access_?token|refresh_?token|api_?key)$/i;
 const MASK = "[redacted]";
+
+/**
+ * The content id of a stored request. A stored request is one shared, frozen object until its file changes, so the answer is kept with
+ * it: working it out means writing the whole request out and hashing it, which is the slow part for a large body.
+ */
+const contents = new WeakMap<object, Map<boolean, string>>();
+function contentOf(request: unknown, form: boolean): string {
+  if (!request || typeof request !== "object") return requestId(normalizeRequest(request, form));
+  const by = contents.get(request) ?? contents.set(request, new Map()).get(request)!;
+  return by.get(form) ?? by.set(form, requestId(normalizeRequest(request, form))).get(form)!;
+}
 const REQUEST_PARTS = ["path_params", "query", "headers", "body"];
 
 export interface MoveResult { endpoints: number; examples: number; skipped: { collection: string; endpoint: string; reason: string }[] }
@@ -131,7 +142,7 @@ export class Payloads {
         const lacking = [...firstRuns(root, c.meta.name, e.id, days)].filter(([h]) => numbers[h] === undefined || held.has(numbers[h]));
         if (!lacking.length) continue;
         const form = isFormEndpoint(e);
-        const saved = new Set(readPayloads(root, c.meta.name, e.id).payloads.map((p) => requestId(normalizeRequest(p.request, form))));
+        const saved = new Set(readPayloads(root, c.meta.name, e.id).payloads.map((p) => contentOf(p.request, form)));
         for (const [hash, first] of lacking) if (!saved.has(hash)) wanted.push({ dir, hash, first });
       }
     }
@@ -139,15 +150,14 @@ export class Payloads {
   }
 
   /** `twice` is worked out once for a request: it reads the number of every payload file. */
-  private listed(collection: string, endpoint: string, twice = this.sharing()) {
-    const ep = this.endpointOf(collection, endpoint);
+  private listed(collection: string, endpoint: string, twice = this.sharing(), ep = this.endpointOf(collection, endpoint), days = this.keepDays(), bodies = true) {
     const login = ep.role === "login";
     const { payloads, problems } = login ? { payloads: [], problems: [] } : readPayloads(this.core.o.workspaceRoot, collection, endpoint);
     const examples = login ? [] : ep.examples ?? [];
-    if (login) return { payloads: [], history: [], problems, login, examples, keep_days: this.keepDays() };
+    if (login) return { payloads: [], history: [], problems, login, examples, keep_days: days };
     // Two machines can number apart and meet in a merge. The newer payload of a pair is the one to renumber.
     const marked = payloads.map((p) => (twice.has(payloadFile(this.core.o.workspaceRoot, collection, endpoint, p.id)) ? { ...p, duplicate: true } : p));
-    return { ...this.withHistory(ep, collection, endpoint, marked), problems, login, examples, keep_days: this.keepDays() };
+    return { ...this.withHistory(ep, collection, endpoint, marked, days, bodies), problems, login, examples, keep_days: days };
   }
 
   /**
@@ -159,24 +169,24 @@ export class Payloads {
     const c = this.core.ws().collections.find((x) => x.meta.name === collection);
     if (!c) throw new Error(`Unknown collection ${collection}`);
     const f = this.core.cleanFolder(folder);
-    const twice = this.sharing();
+    const twice = this.sharing(), days = this.keepDays();
     const under = (id: string) => { const g = c.folders[id] ?? ""; return !f || g === f || g.startsWith(f + "/"); };
-    const endpoints = c.endpoints.filter((e) => e.role !== "login" && under(e.id)).map((e) => ({ id: e.id, method: e.method, path: e.path, ...this.listed(collection, e.id, twice) }))
+    const endpoints = c.endpoints.filter((e) => e.role !== "login" && under(e.id)).map((e) => ({ id: e.id, method: e.method, path: e.path, ...this.listed(collection, e.id, twice, e, days) }))
       .filter((e) => e.payloads.length || e.history.length || e.examples.length || e.problems.length);
-    return { endpoints, keep_days: this.keepDays() };
+    return { endpoints, keep_days: days };
   }
 
   /**
    * Puts each run where the person looks for it: one content is one chip with one number. A saved payload with the content of a
    * history entry carries that entry's runs; the entries no saved payload matches are listed on their own.
    */
-  private withHistory(ep: Endpoint, collection: string, endpoint: string, payloads: StoredPayload[]) {
+  private withHistory(ep: Endpoint, collection: string, endpoint: string, payloads: StoredPayload[], days: number, bodies: boolean) {
     const form = isFormEndpoint(ep);
     const root = this.core.o.workspaceRoot;
-    const entries = readHistory(root, collection, endpoint, this.keepDays());
+    const entries = bodies ? readHistory(root, collection, endpoint, days) : readHistoryHeads(root, collection, endpoint, days).map((e) => ({ ...e, request: {} }));
     const numbers = readNumbers(historyDir(root, collection, endpoint));
     const byId = new Map(entries.map((e) => [e.id, e]));
-    const saved = payloads.map((p) => ({ ...p, entry: requestId(normalizeRequest(p.request, form)) }));
+    const saved = payloads.map((p) => ({ ...p, entry: contentOf(p.request, form) }));
     const taken = new Set(saved.map((p) => p.entry));
     // `entry` says which content a chip is, `uses` when it was sent: the calendar counts each content once a day. The page turns the
     // times into days, in the person's own time zone.
@@ -207,12 +217,12 @@ export class Payloads {
    */
   humanPayloadIndex() {
     this.number();
-    const twice = this.sharing();
+    const twice = this.sharing(), days = this.keepDays();
     const out: Record<string, { kind: string; number?: number; example?: boolean; name?: string; at?: string; content: string; uses: string[] }[]> = {};
     for (const c of this.core.ws().collections) {
       for (const e of c.endpoints) {
         if (e.role === "login") continue;
-        const d = this.listed(c.meta.name, e.id, twice) as { payloads: (StoredPayload & { entry: string; uses: string[] })[]; history: { id: string; number?: number; last_run: { at: string }; uses: string[] }[]; examples: unknown[] };
+        const d = this.listed(c.meta.name, e.id, twice, e, days, false) as { payloads: (StoredPayload & { entry: string; uses: string[] })[]; history: { id: string; number?: number; last_run: { at: string }; uses: string[] }[]; examples: unknown[] };
         const chips = [
           ...d.payloads.map((p) => ({ kind: "saved", number: p.number, example: p.example, name: payloadLabel(p), content: p.entry, uses: p.uses })),
           ...d.history.map((h) => ({ kind: "history", number: h.number, at: h.last_run.at, content: h.id, uses: h.uses })),
@@ -278,8 +288,7 @@ export class Payloads {
     const form = isFormEndpoint(this.writable(collection, endpoint));
     this.number();
     const { payloads } = readPayloads(this.core.o.workspaceRoot, collection, endpoint);
-    const contentOf = (r: unknown) => requestId(normalizeRequest(r, form));
-    const wanted = contentOf(request), same = payloads.filter((p) => contentOf(p.request) === wanted);
+    const wanted = requestId(normalizeRequest(request, form)), same = payloads.filter((p) => contentOf(p.request, form) === wanted);
     const brief = (p?: StoredPayload) => p && { id: p.id, number: p.number };
     return { saved: brief(same.find((p) => p.example) ?? same[0]), example: brief(payloads.find((p) => p.example)) };
   }

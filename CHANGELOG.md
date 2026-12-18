@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4
+
+- Fixed: the Payloads tab was very slow in a large workspace (many endpoints, or many or large payloads). Payload files are now parsed again only when they change, the tree's index no longer opens history request files, and its counts load the workspace once instead of three times per endpoint. Measured with generated data: 500 endpoints went from 6 s to 0.06 s, 100 payloads of 100 KB from 3.4 s to 6 ms, the index of 300 history entries of 200 KB from 0.25 s to 3 ms. The first open after the server starts still reads every file once.
+
 ## 1.0.3
 
 - Updating: stop `apistack serve` and the MCP server, run `npx klambox apistack update`, start them again. The update notice, the guide and an older tool opening a newer workspace now say so.

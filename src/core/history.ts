@@ -182,6 +182,18 @@ export function readHistory(root: string, collection: string, endpoint: string, 
   return out.sort((a, b) => b.runs[0].at.localeCompare(a.runs[0].at));
 }
 
+/**
+ * Like readHistory, without opening the request files: when each entry ran and nothing else. For the tree's index, which never uses
+ * a request and would otherwise read every one of them (up to 256 KB each).
+ */
+export function readHistoryHeads(root: string, collection: string, endpoint: string, keepDays: number): { id: string; runs: Run[] }[] {
+  const dir = historyDir(root, collection, endpoint);
+  const by = new Map<string, Run[]>();
+  for (const { h, ...run } of keptLines(readLines(dir), keepDays)) (by.get(h) ?? by.set(h, []).get(h)!).push(run);
+  const out = [...by].filter(([id]) => existsSync(join(dir, `${id}.json`))).map(([id, runs]) => ({ id, runs: runs.reverse() }));
+  return out.sort((a, b) => b.runs[0].at.localeCompare(a.runs[0].at));
+}
+
 /** Removes a request and every run of it, for good: this is how a password typed by mistake is taken out. */
 export function deleteHistory(root: string, collection: string, endpoint: string, id: string): number {
   if (!HISTORY_ID.test(id)) throw new Error("Invalid history id");

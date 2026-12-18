@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, r
 import { basename, join, relative, sep } from "node:path";
 import { parse } from "yaml";
 import { validate } from "./schemas.js";
+import { memoFile } from "./memofile.js";
 import { duplicateNumbers } from "./sequence.js";
 import { ensureGitignore, historyDir, normalizeRequest, prune, pruneAllHistory, requestId, runCounts } from "./history.js";
 import { COLLECTION_NAME, ENDPOINT_ID, hashOf } from "./service/shared.js";
@@ -40,13 +41,17 @@ export function readPayloads(root: string, collection: string, endpoint: string)
   for (const n of yamlNames(dir)) {
     const label = `payloads/${collection}/${endpoint}/${n}`;
     try {
-      const text = readFileSync(join(dir, n), "utf8");
-      if (text.length > MAX_PAYLOAD_BYTES) { problems.push(`${label}: over ${MAX_PAYLOAD_BYTES / 1024} KB, not read`); continue; }
-      const data = parse(text) as Payload;
-      const errs = validate("payload", data);
-      if (errs.length) { problems.push(...errs.map((e) => `${label}: ${e}`)); continue; }
-      if (`${data.id}.yaml` !== n) { problems.push(`${label}: id "${data.id}" does not match the file name`); continue; }
-      payloads.push({ ...data, hash: hashOf(text) });
+      // Parsed once per change of the file: see memofile.ts.
+      const r = memoFile(join(dir, n), (text): { payload?: StoredPayload; problems: string[] } => {
+        if (text.length > MAX_PAYLOAD_BYTES) return { problems: [`${label}: over ${MAX_PAYLOAD_BYTES / 1024} KB, not read`] };
+        const data = parse(text) as Payload;
+        const errs = validate("payload", data);
+        if (errs.length) return { problems: errs.map((e) => `${label}: ${e}`) };
+        if (`${data.id}.yaml` !== n) return { problems: [`${label}: id "${data.id}" does not match the file name`] };
+        return { payload: { ...data, hash: hashOf(text) }, problems: [] };
+      });
+      problems.push(...r.problems);
+      if (r.payload) payloads.push(r.payload);
     } catch (e) { problems.push(`${label}: ${(e as Error).message}`); }
   }
   payloads.sort((a, b) => b.updated_at.localeCompare(a.updated_at) || (a.name ?? "").localeCompare(b.name ?? "") || (a.number ?? 0) - (b.number ?? 0));
