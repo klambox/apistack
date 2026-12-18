@@ -54,11 +54,15 @@ export async function fixture(): Promise<Fixture> {
   const secrets = new MemorySecretStore();
   const srv = await startServer({ workspace: ws, secrets });
   const call = (token: boolean) => async (path: string, body?: unknown) => {
-    const res = await fetch(srv.url + path, {
+    const go = () => fetch(srv.url + path, {
       method: body === undefined ? "GET" : "POST",
       headers: { "content-type": "application/json", ...(token ? { "x-apistack-token": srv.uiToken } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    // A test that keeps this process busy (hundreds of synchronous file writes) for longer than the server's keep-alive timeout makes the
+    // next request reuse a socket the server has closed: ECONNRESET before the request reached it. Seen on slow Windows runners. Once more
+    // on a fresh socket is the same request, not a second one.
+    const res = await go().catch((e: Error & { cause?: { code?: string } }) => { if (e.cause?.code === "ECONNRESET" || e.cause?.code === "UND_ERR_SOCKET") return go(); throw e; });
     return { status: res.status, json: await res.json() };
   };
   return { ws, up, srv, secrets, ui: call(true), agent: call(false), close: async () => { await srv.close(); await up.close(); } };

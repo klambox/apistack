@@ -113,3 +113,27 @@ describe("payload lists on a large workspace", () => {
     expect((await read()).request.body.name).toBe("Max");
   });
 });
+
+describe("an older apistack in a newer workspace", () => {
+  let f: Fixture;
+  beforeAll(async () => { f = await fixture(); }, 30_000);
+  afterAll(async () => { await f.close(); });
+
+  it("shows the payloads as they are and converts nothing: no numbers, no examples moved", async () => {
+    const made = await f.ui("/api/ui/payload/save", { collection: "petstore", endpoint: "pets.create", name: "Plain", request: { body: { name: "Rex" } } });
+    const file = join(f.ws, "payloads", "petstore", "pets.create", `${made.json.id}.yaml`);
+    writeFileSync(file, readFileSync(file, "utf8").replace(/^number: \d+\r?\n/m, ""));
+    writeFileSync(join(f.ws, ".apistack-version.json"), JSON.stringify({ version: 1, tool: "999.0.0" }));
+    const endpointFile = join(f.ws, "collections", "petstore", "endpoints", "pets.get.yaml");
+    writeFileSync(endpointFile, readFileSync(endpointFile, "utf8") + "examples:\n  - { path_params: { petId: 7 } }\n");
+    const endpointBefore = readFileSync(endpointFile, "utf8");
+    const listed = await f.ui("/api/ui/payloads?collection=petstore&endpoint=pets.create");
+    expect(listed.status).toBe(200);
+    expect(listed.json.payloads.find((p: { id: string }) => p.id === made.json.id).number).toBeUndefined();
+    await f.ui("/api/ui/payload-index");
+    expect((await f.ui("/api/ui/payloads?collection=petstore&endpoint=pets.get")).json.examples).toHaveLength(1);
+    expect(readFileSync(file, "utf8")).not.toMatch(/^number:/m);
+    expect(readFileSync(endpointFile, "utf8")).toBe(endpointBefore);
+    expect((await f.agent("/api/agent/info")).json.tool_outdated).toContain("npx klambox apistack update");
+  });
+});

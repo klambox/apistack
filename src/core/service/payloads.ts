@@ -12,6 +12,7 @@ import { validate } from "../schemas.js";
 import type { Endpoint } from "../types.js";
 import { DEFAULT_KEEP_DAYS, deleteHistory, firstRuns, historyDir, normalizeRequest, readHistory, readHistoryHeads, readNumbers, readResponse, requestId } from "../history.js";
 import { slugify } from "../workspace.js";
+import { olderThanWorkspace } from "../update-notice.js";
 import { hashOf, isFormEndpoint } from "./shared.js";
 import type { Core } from "./core.js";
 import type { DocsEditing } from "./docs.js";
@@ -88,6 +89,9 @@ export class Payloads {
 
   /** Numbers what has none, and moves examples out of endpoint files, before anything is read: every payload shown has a number. */
   private number() {
+    // An older apistack must not convert files a newer one wrote: it would number and move by its own, older rules. It shows what is
+    // there and says to update (apistack info, the MCP reminder).
+    if (olderThanWorkspace(this.core.o.workspaceRoot)) return;
     try {
       const n = numberPayloads(this.core.o.workspaceRoot);
       if (n) this.core.audit.write({ type: "payloads_numbered", actor: "system", count: n });
@@ -278,7 +282,7 @@ export class Payloads {
    */
   humanPayloadMarks(collection: string, endpoint: string) {
     this.writable(collection, endpoint);
-    try { numberPayloads(this.core.o.workspaceRoot); } catch { /* shown without a number until the next read */ }
+    if (!olderThanWorkspace(this.core.o.workspaceRoot)) try { numberPayloads(this.core.o.workspaceRoot); } catch { /* shown without a number until the next read */ }
     const { payloads } = readPayloads(this.core.o.workspaceRoot, collection, endpoint);
     return { payloads: payloads.map((p) => ({ id: p.id, number: p.number, example: p.example, request: p.request })) };
   }
