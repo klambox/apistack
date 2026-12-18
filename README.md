@@ -21,7 +21,7 @@ npx klambox apistack ~/api-workspace --open    # start the UI
 npx klambox apistack update                    # update to the latest version
 ```
 
-If your klambox registry does not list it yet, register it once with `npx klambox add apistack klambox/apistack`. After `npm i -g klambox` you can type `klam apistack ...` instead. The first run clones the repository and installs its dependencies; there is no build step, so an update is a `git pull` plus `npm ci` when the lockfile changed.
+If your klambox registry does not list it yet, register it once with `npx klambox add apistack klambox/apistack`. After `npm i -g klambox` you can type `klam apistack ...` instead. The first run clones the repository and installs its dependencies; there is no build step, so an update is a `git pull` plus `npm ci` when the lockfile changed. Stop `apistack serve` and close the MCP server in your AI tool before you update, then start them again.
 
 Without klambox:
 

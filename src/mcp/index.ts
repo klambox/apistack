@@ -75,7 +75,9 @@ const qs = (o: Record<string, string | undefined>) => "?" + new URLSearchParams(
 // Said where an agent is told to start and finish, while the item is still open.
 async function updateReminder(): Promise<string> {
   try {
-    const u = ((await call("GET", "/api/agent/info")) as { tool_update?: { from: string; to: string } }).tool_update;
+    const i = (await call("GET", "/api/agent/info")) as { tool_update?: { from: string; to: string }; tool_outdated?: string };
+    if (i.tool_outdated) return i.tool_outdated;
+    const u = i.tool_update;
     return u ? `apistack was updated from ${u.from} to ${u.to}: read the "tool.updated" item in inbox_list, do what it asks, then close it with inbox_resolve.` : "";
   } catch { return ""; }
 }

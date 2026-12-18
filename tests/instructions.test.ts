@@ -43,3 +43,9 @@ describe("each surface of the server calls only its own methods", () => {
     expect(calls(server.slice(ui)).filter((n) => n.startsWith("agent"))).toEqual([]);
   });
 });
+
+it("tells an agent how to update, in the guide and in the notice", () => {
+  const command = read("src/core/update-notice.ts").match(/UPDATE_COMMAND = "([^"]+)"/)![1];
+  expect(read("instructions/workspace-guide.md")).toContain("`" + command + "`");
+  expect(read("src/core/update-notice.ts")).toContain("needs \\`${UPDATE_COMMAND}\\`");
+});

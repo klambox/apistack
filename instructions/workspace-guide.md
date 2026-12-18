@@ -13,6 +13,8 @@ Follow these steps in order. With the MCP server connected use the tool in brack
 5. Handle the inbox items, closing each with a short note, then do what the human asked. If no one has asked for anything, say what is waiting and ask what to do first.
 6. Before you finish: `apistack info` must show no validation problems and no warnings you caused, and read the inbox again, since the human may have added items.
 
+**Updating apistack.** The person decides when. They stop `apistack serve` and close the MCP server (their AI tool), run `npx klambox apistack update`, then start them again; a running copy keeps the old code and, on Windows, can make the install fail. Run it for them only if they ask. Every machine that shares a workspace needs the same version. apistack converts the workspace's own data by itself (the `tool.updated` item says what changed): never rewrite files by hand to match a new version.
+
 `apistack` means `npx klambox apistack` unless it is installed on the PATH. Run it inside the workspace folder, or pass `--workspace <dir>`.
 
 ## Layout

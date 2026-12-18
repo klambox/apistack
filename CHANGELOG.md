@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3
+
+- Updating: stop `apistack serve` and the MCP server, run `npx klambox apistack update`, start them again. The update notice, the guide and an older tool opening a newer workspace now say so.
+
 ## 1.0.2
 
 - Inside only: the server's service methods are named after who may call them, a test keeps AI routes away from the person's methods, and and an unused prompt file is gone: the guide now says what a good `description` and `tags` hold. Nothing changes in the page.

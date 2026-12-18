@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 import { compareVersions, releases, releasesSince, toolVersion } from "../src/core/releases.js";
-import { announceUpdate, lastVersion, MARKER, writeMarker } from "../src/core/update-notice.js";
+import { announceUpdate, lastVersion, MARKER, olderThanWorkspace, writeMarker } from "../src/core/update-notice.js";
 import { loadWorkspace } from "../src/core/workspace.js";
 import { SAMPLE } from "./helpers.js";
 
@@ -74,6 +74,17 @@ describe("announcing an update", () => {
     expect(announceUpdate(ws, "0.13.0")).toBe(false);
     expect(lastVersion(ws)).toBe("99.0.0");
     expect(items(ws)).toHaveLength(0);
+    // An older tool cannot migrate, but it can say why the files may look invalid.
+    expect(olderThanWorkspace(ws, "0.13.0")).toContain("npx klambox apistack update");
+    expect(olderThanWorkspace(ws, "99.0.0")).toBe("");
+  });
+
+  it("says in the notice how to update the other machines, and to restart MCP", () => {
+    const ws = workspace();
+    announceUpdate(ws, "99.0.0");
+    const message = (items(ws)[0] as unknown as { message: string }).message;
+    expect(message).toContain("`npx klambox apistack update`");
+    expect(message).toContain("MCP server");
   });
 
   it("refreshes only the managed block of AGENTS.md", () => {

@@ -12,7 +12,7 @@ import { recentChanges } from "../core/recent.js";
 import { payloadProblems } from "../core/payloads.js";
 import { decide } from "../core/gate.js";
 import { toolVersion, compareVersions } from "../core/releases.js";
-import { lastVersion } from "../core/update-notice.js";
+import { lastVersion, olderThanWorkspace } from "../core/update-notice.js";
 
 const ENGINE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -61,7 +61,7 @@ function main(argv: string[]): number {
     case "info": {
       const problems = [...ws.problems, ...payloadProblems(dir)];
       const last = lastVersion(dir);   // read only: the server records it and tells the inbox
-      const updated = compareVersions(last, toolVersion()) < 0 ? `UPDATED since ${last} (now ${toolVersion()}): run \`apistack release-notes --since ${last}\`` : "";
+      const updated = compareVersions(last, toolVersion()) < 0 ? `UPDATED since ${last} (now ${toolVersion()}): run \`apistack release-notes --since ${last}\`` : olderThanWorkspace(dir);
       out(
         [
           updated,

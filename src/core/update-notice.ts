@@ -11,6 +11,8 @@ export const MARKER = ".apistack-version.json";
 /** The version before the marker existed: a workspace without one was last used by this or something older. */
 const BEFORE_MARKER = "0.12.0";
 export const UPDATE_TYPE = "tool.updated";
+/** How a person gets the newest apistack. Said wherever a version is out of step. */
+export const UPDATE_COMMAND = "npx klambox apistack update";
 
 export function lastVersion(root: string): string {
   try {
@@ -18,6 +20,14 @@ export function lastVersion(root: string): string {
     if (typeof v === "string" && /^\d+\.\d+\.\d+$/.test(v)) return v;
   } catch { /* none yet */ }
   return BEFORE_MARKER;
+}
+
+/** What to tell an agent whose apistack is older than the one that last opened the workspace: it may not read the newer files. Empty otherwise. */
+export function olderThanWorkspace(root: string, version = toolVersion()): string {
+  const last = lastVersion(root);
+  return compareVersions(last, version) > 0
+    ? `This workspace was last opened by apistack ${last}, newer than this ${version}: files may show as invalid. Ask the person to stop \`apistack serve\` and close the MCP server, run \`${UPDATE_COMMAND}\`, then start them again. Do not "fix" those files.`
+    : "";
 }
 
 export function writeMarker(root: string, version = toolVersion()): void {
@@ -59,7 +69,7 @@ export function announceUpdate(root: string, version = toolVersion()): boolean {
       mkdirSync(inbox, { recursive: true });
       writeAtomic(join(inbox, `${id}.yaml`), stringify({
         schema_version: 1, id, created_at: now.toISOString(), actor: "system", kind: "notice", type: UPDATE_TYPE,
-        message: `apistack was updated from ${from} to ${version}${notes.some((n) => n.breaking) ? " (has breaking changes)" : ""}. Read payload.releases, do their agent_actions, check \`apistack info\`, then close this item.`,
+        message: `apistack was updated from ${from} to ${version}${notes.some((n) => n.breaking) ? " (has breaking changes)" : ""}. Read payload.releases, do their agent_actions, check \`apistack info\`, then close this item. If you connect through MCP, your MCP server may have started before this update: ask the person to restart it. Every other machine using this workspace needs \`${UPDATE_COMMAND}\`, run with apistack and its MCP server stopped.`,
         payload: { from, to: version, releases: notes }, status: "new",
       }), "utf8");
       made = true;

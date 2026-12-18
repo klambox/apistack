@@ -1,5 +1,5 @@
 import { Core } from "./service/core.js";
-import { UPDATE_TYPE } from "./update-notice.js";
+import { olderThanWorkspace, UPDATE_TYPE } from "./update-notice.js";
 import { Reading } from "./service/reading.js";
 import { Inbox } from "./service/inbox.js";
 import { Learning } from "./service/learning.js";
@@ -72,7 +72,8 @@ export class Service {
   agentInfo() {
     const i = this.parts.reading.info();
     const u = this.agentInboxList().find((x) => x.type === UPDATE_TYPE)?.payload as { from?: string; to?: string } | undefined;
-    return { ...i, inbox: i.inbox_waiting, ...(u ? { tool_update: { from: u.from, to: u.to } } : {}) };
+    const outdated = olderThanWorkspace(this.parts.core.o.workspaceRoot);
+    return { ...i, inbox: i.inbox_waiting, ...(u ? { tool_update: { from: u.from, to: u.to } } : {}), ...(outdated ? { tool_outdated: outdated } : {}) };
   }
   /** An example kept as a payload stands in for the ones written in the file. */
   agentEndpoint(collection: string, id: string) {
