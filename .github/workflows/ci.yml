@@ -21,3 +21,5 @@ jobs:
       - run: npm run build
       # Built-in checks only: the real denylist is private and runs locally on commit.
       - run: npm run check-public
+      # Everything that ships must stay under a permissive licence (MIT, ISC, BSD, Apache-2.0).
+      - run: npm run check-licenses

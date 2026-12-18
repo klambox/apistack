@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6
+
+- `npm run check-licenses`, run in CI: everything that ships (the production dependencies of every platform in package-lock.json, and the code bundled in web/vendor) must be MIT, ISC, BSD or Apache-2.0. Inside only: nothing changes for users.
+
 ## 1.0.5
 
 - An older apistack opening a workspace that a newer one has opened no longer numbers payloads or moves `examples` out of endpoint files: it shows what is there and says to update.
