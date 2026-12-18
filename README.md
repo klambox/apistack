@@ -118,4 +118,6 @@ Runs on macOS, Windows and Linux. The CI matrix covers all three.
 
 ## License
 
-Apache-2.0, see [LICENSE](LICENSE). Copyright 2026 KLAM. If you redistribute it, keep the [NOTICE](NOTICE) file with it.
+MIT, see [LICENSE](LICENSE). Copyright 2026 KLAM. Versions up to 1.0.6 were released under Apache-2.0.
+
+The web editor bundles CodeMirror and its dependencies (MIT): their notices are in [web/vendor/THIRD_PARTY_LICENSES.txt](web/vendor/THIRD_PARTY_LICENSES.txt).

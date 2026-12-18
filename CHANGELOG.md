@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.7
+
+- apistack is now under the MIT license. Versions up to 1.0.6 remain under Apache-2.0. The NOTICE file is removed; the notices of the bundled web editor (CodeMirror, MIT) stay in web/vendor/THIRD_PARTY_LICENSES.txt.
+
 ## 1.0.6
 
 - `npm run check-licenses`, run in CI: everything that ships (the production dependencies of every platform in package-lock.json, and the code bundled in web/vendor) must be MIT, ISC, BSD or Apache-2.0. Inside only: nothing changes for users.

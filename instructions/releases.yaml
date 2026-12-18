@@ -1,6 +1,12 @@
 # What each version changed, newest first. One source for the About page, `apistack release-notes`, the MCP tool and the
 # "tool updated" item an agent finds in its inbox. A version without an entry fails the tests.
 # agent_actions: what an AI working in a workspace has to do or check. Leave it out when there is nothing.
+- version: 1.0.7
+  date: "2026-12-18"
+  summary: apistack is now under the MIT license.
+  breaking: false
+  changes:
+    - The license is MIT from this version. Versions up to 1.0.6 stay under Apache-2.0. The NOTICE file is gone; the web editor's third-party notices stay in web/vendor.
 - version: 1.0.6
   date: "2026-12-18"
   summary: CI checks that everything apistack ships stays under a permissive licence.
